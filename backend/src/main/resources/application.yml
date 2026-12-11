@@ -1,0 +1,31 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: oss-digest-backend
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:oss_digest}
+    username: ${POSTGRES_USER:oss_digest}
+    password: ${POSTGRES_PASSWORD:oss_digest}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  security:
+    oauth2:
+      client:
+        registration:
+          github:
+            client-id: ${GITHUB_CLIENT_ID:placeholder-client-id}
+            client-secret: ${GITHUB_CLIENT_SECRET:placeholder-client-secret}
+            scope:
+              - read:user
+              - user:email
+
+app:
+  frontend-url: ${FRONTEND_URL:http://localhost:5173}
+  jwt-secret: ${JWT_SECRET:change-me-to-a-secure-256-bit-random-secret-key}
