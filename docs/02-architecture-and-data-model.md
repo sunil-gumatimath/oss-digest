@@ -8,8 +8,8 @@
         ▼
 [Spring Boot API & Scheduler]
   ├── Auth & Preferences Module (Spring Security + JWT)
-  ├── GitHub Sync Service (RestClient + ETag Cache + GraphQL)
-  ├── Filtering & Summarization Service (Spring AI)
+  ├── GitHub Sync Service (RestClient + ETag Cache)
+  ├── Filtering & Summarization Service (Gemini/OpenAI REST + deterministic fallback)
   ├── Delivery Service (Resend Email API / Telegram Bot API)
   └── Job Scheduler (Spring @Scheduled + ShedLock)
         │
@@ -18,7 +18,7 @@
 ```
 
 ### Why Spring Boot-Centered (Single Backend)
-- **No separate Python service needed:** Spring Boot handles GitHub REST/GraphQL calls (`RestClient`), OAuth2, JWT, scheduling, PostgreSQL persistence, Resend/Telegram HTTP calls, and LLM summarization via **Spring AI** in a single deployable JAR.
+- **No separate Python service needed:** Spring Boot handles GitHub REST calls (`RestClient`), OAuth2, JWT, scheduling, PostgreSQL persistence, Resend/Telegram HTTP calls, and Gemini/OpenAI summarization in a single deployable JAR.
 - **Shared caching:** Summarizing each repository once per period in PostgreSQL means 500 users following the same repo trigger **one** GitHub sync and **one** LLM call.
 
 ---
@@ -29,7 +29,6 @@
 | :--- | :--- | :--- |
 | **GitHub REST API (Authenticated)** | 5,000 req/hr | Fetch releases, issues, and Global Security Advisories (`https://docs.github.com/en/rest/security-advisories/global-advisories`). |
 | **Conditional Requests (`ETag`)** | `304 Not Modified` = **0 quota cost** | Store `ETag` per repo/endpoint and send `If-None-Match` on every poll. Unchanged repos consume no rate limit. |
-| **GitHub GraphQL API** | 5,000 points/hr | Batch repo metadata + latest merged PRs in a single request when needed. |
 | **Webhooks** | Real-time (owner-only) | **Not used in MVP** for arbitrary public repos (webhooks require repo admin/installation). Reserved for Phase 2 private repos. |
 
 ---

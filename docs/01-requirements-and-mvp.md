@@ -19,11 +19,11 @@ Let developers follow public GitHub repositories and receive **useful, scannable
 - **Schedule Settings:** Choose `Daily` or `Weekly` digest cadence, preferred delivery hour, and timezone.
 - **Shared Repo Sync & Summarization:** Fetch each unique followed repository once per cycle and cache period summaries per repo.
 - **Primary Delivery + Web Archive:** Deliver digests via **Email (Resend)** (with optional **Telegram Bot** linking) and browse past digests in the web app.
+- **Custom Topic Filters:** Filter per-repository events by a natural-language-style topic text, using AI when a provider is configured and deterministic keyword matching as fallback.
 
 ### Deferred (Post-MVP)
 - Private repository tracking via GitHub App installation + webhooks.
 - Slack, Discord, MS Teams, and RSS delivery channels.
-- Custom natural-language AI topic filters per repo (e.g., *"only notify me about breaking API changes"*).
 - Team workspaces and shared organization digests.
 - Automated dependency file scanning (`pom.xml`, `package.json`, `requirements.txt` import).
 

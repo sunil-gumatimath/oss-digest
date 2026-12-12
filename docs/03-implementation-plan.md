@@ -23,7 +23,7 @@
 
 ### Phase 3 — Filtering, AI Summarization & Web Archive (Week 3)
 - Implement pre-LLM signal filtering (exclude bot PRs and chore/CI noise).
-- Integrate **Spring AI** (e.g., Gemini Flash or `gpt-4o-mini`) to generate structured per-repo summaries cached in `repo_summaries`.
+- Integrate Gemini or OpenAI REST summarization with a deterministic fallback and cache structured per-repo summaries in `repo_summaries`.
 - Build `GET /api/digests` and the React `/digests` archive screen with source links.
 
 ### Phase 4 — Delivery, Anti-Spam & Deployment (Week 4)
