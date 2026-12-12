@@ -1,1 +1,403 @@
 @import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    color-scheme: light;
+    --font-sans: "Inter", -apple-system, system-ui, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-display: "Inter", -apple-system, system-ui, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+    /* Coinbase DESIGN.md Color Tokens */
+    --primary: #0052ff;
+    --primary-active: #003ecc;
+    --primary-disabled: #a8b8cc;
+    --on-primary: #ffffff;
+
+    --ink: #0a0b0d;
+    --body: #5b616e;
+    --body-strong: #0a0b0d;
+    --muted: #7c828a;
+    --muted-soft: #a8acb3;
+
+    --hairline: #dee1e6;
+    --hairline-soft: #eef0f3;
+
+    --canvas: #ffffff;
+    --surface-soft: #f7f7f7;
+    --surface-card: #ffffff;
+    --surface-strong: #eef0f3;
+
+    --surface-dark: #0a0b0d;
+    --surface-dark-elevated: #16181c;
+    --surface-dark-border: #262930;
+    --on-dark: #ffffff;
+    --on-dark-soft: #a8acb3;
+
+    --semantic-up: #05b169;
+    --semantic-down: #cf202f;
+    --accent-yellow: #f4b000;
+
+    /* Semantic aliases */
+    --link: #0052ff;
+
+    /* Radii */
+    --rounded-xs: 4px;
+    --rounded-sm: 8px;
+    --rounded-md: 12px;
+    --rounded-lg: 16px;
+    --rounded-xl: 24px;
+    --rounded-pill: 100px;
+
+    --page-max-w: 1200px;
+  }
+
+  .dark {
+    color-scheme: dark;
+    --canvas: #0a0b0d;
+    --surface-soft: #111317;
+    --surface-card: #16181c;
+    --surface-strong: #22252b;
+
+    --ink: #ffffff;
+    --body: #a8acb3;
+    --body-strong: #ffffff;
+    --muted: #7c828a;
+    --muted-soft: #5b616e;
+
+    --hairline: #262930;
+    --hairline-soft: #1c1f24;
+
+    --link: #4d88ff;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--canvas);
+    color: var(--ink);
+  }
+
+  body {
+    overflow-x: clip;
+    background-color: var(--canvas);
+    color: var(--ink);
+  }
+
+  button,
+  a,
+  select {
+    touch-action: manipulation;
+  }
+
+  [id] {
+    scroll-margin-top: 80px;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface-soft: var(--surface-soft);
+  --color-surface-card: var(--surface-card);
+  --color-surface-strong: var(--surface-strong);
+  --color-surface-dark: var(--surface-dark);
+  --color-surface-dark-elevated: var(--surface-dark-elevated);
+  --color-surface-dark-border: var(--surface-dark-border);
+
+  --color-ink: var(--ink);
+  --color-body: var(--body);
+  --color-body-strong: var(--body-strong);
+  --color-muted: var(--muted);
+  --color-muted-soft: var(--muted-soft);
+  --color-on-dark: var(--on-dark);
+  --color-on-dark-soft: var(--on-dark-soft);
+
+  --color-hairline: var(--hairline);
+  --color-hairline-soft: var(--hairline-soft);
+
+  --color-primary: var(--primary);
+  --color-primary-active: var(--primary-active);
+  --color-primary-disabled: var(--primary-disabled);
+  --color-link: var(--link);
+
+  --color-semantic-up: var(--semantic-up);
+  --color-semantic-down: var(--semantic-down);
+  --color-accent-yellow: var(--accent-yellow);
+
+  --font-sans: var(--font-sans);
+  --font-display: var(--font-display);
+  --font-mono: var(--font-mono);
+}
+
+/* Container matching Coinbase DESIGN.md 1200px max content width */
+.cb-container {
+  margin-inline: auto;
+  width: 100%;
+  max-width: var(--page-max-w);
+  padding-inline: 20px;
+}
+
+@media (min-width: 640px) {
+  .cb-container {
+    padding-inline: 32px;
+  }
+}
+
+@media (max-width: 767px) {
+  [id] {
+    scroll-margin-top: 128px;
+  }
+}
+
+/* Typography helpers — Display sits at weight 400 per Coinbase DESIGN.md */
+.cb-display-mega {
+  font-family: var(--font-display);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -2px;
+}
+
+.cb-display-lg {
+  font-family: var(--font-display);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -1.3px;
+}
+
+.cb-display-md {
+  font-family: var(--font-display);
+  font-weight: 400;
+  line-height: 1.09;
+  letter-spacing: -1px;
+}
+
+.cb-display-sm {
+  font-family: var(--font-sans);
+  font-weight: 400;
+  line-height: 1.13;
+  letter-spacing: -0.5px;
+}
+
+.cb-number {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Coinbase Pill Buttons — 100px pill radius, weight 600 */
+.cb-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 12px 20px;
+  border-radius: 100px;
+  background-color: var(--primary);
+  color: var(--on-primary);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.15;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
+  cursor: pointer;
+}
+
+.cb-btn-primary:hover:not(:disabled) {
+  background-color: var(--primary-active);
+}
+
+.cb-btn-primary:active:not(:disabled) {
+  background-color: var(--primary-active);
+}
+
+.cb-btn-primary:disabled {
+  background-color: var(--primary-disabled);
+  cursor: not-allowed;
+}
+
+.cb-btn-hero {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 56px;
+  padding: 16px 32px;
+  border-radius: 100px;
+  background-color: var(--primary);
+  color: var(--on-primary);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.15;
+  white-space: nowrap;
+  transition: background-color 0.15s ease;
+  cursor: pointer;
+}
+
+.cb-btn-hero:hover:not(:disabled) {
+  background-color: var(--primary-active);
+}
+
+.cb-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 12px 20px;
+  border-radius: 100px;
+  background-color: var(--surface-strong);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.15;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
+  cursor: pointer;
+}
+
+.cb-btn-secondary:hover:not(:disabled) {
+  opacity: 0.88;
+}
+
+.cb-btn-secondary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cb-btn-outline-dark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 11px 19px;
+  border-radius: 100px;
+  border: 1px solid var(--surface-dark-border);
+  background-color: transparent;
+  color: var(--on-dark);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.15;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+  cursor: pointer;
+}
+
+.cb-btn-outline-dark:hover {
+  background-color: var(--surface-dark-elevated);
+}
+
+/* Badge Pill */
+.cb-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 100px;
+  background-color: var(--surface-strong);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Text Input — 48px height, 12px radius, 1px hairline, 2px Coinbase Blue focus */
+.cb-input {
+  height: 48px;
+  border-radius: 12px;
+  border: 1px solid var(--hairline);
+  background-color: var(--canvas);
+  color: var(--ink);
+  padding: 14px 16px;
+  font-size: 16px;
+  line-height: 1.5;
+  transition: border-color 0.15s ease;
+}
+
+.cb-input::placeholder {
+  color: var(--muted);
+}
+
+.cb-input:focus-visible {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+/* Pill Search Input — 44px height, 100px radius, surface-strong fill */
+.cb-search-pill {
+  height: 44px;
+  border-radius: 100px;
+  border: 1px solid transparent;
+  background-color: var(--surface-strong);
+  color: var(--ink);
+  padding: 10px 20px;
+  font-size: 16px;
+  line-height: 1.4;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.cb-search-pill::placeholder {
+  color: var(--muted);
+}
+
+.cb-search-pill:focus-visible {
+  outline: none;
+  background-color: var(--canvas);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.cb-skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 100;
+  transform: translateY(-160%);
+  border-radius: var(--rounded-pill);
+  background: var(--primary);
+  color: var(--on-primary);
+  padding: 12px 18px;
+  font-size: 14px;
+  font-weight: 600;
+  transition: transform 0.15s ease;
+}
+
+.cb-skip-link:focus-visible {
+  transform: translateY(0);
+}
+
+select,
+option {
+  background-color: var(--canvas);
+  color: var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
