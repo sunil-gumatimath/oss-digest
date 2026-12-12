@@ -109,6 +109,11 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
+  exchangeAuthCode: (code: string) =>
+    apiFetch<{ token: string }>('/api/auth/exchange', {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    }),
   me: () => apiFetch<User>('/api/me'),
   listSubscriptions: () => apiFetch<Subscription[]>('/api/subscriptions'),
   createSubscription: (repo: string) =>

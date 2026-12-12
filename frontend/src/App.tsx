@@ -28,15 +28,25 @@ export default function App() {
   useEffect(() => {
     if (route === '/auth/callback') {
       const params = new URLSearchParams(window.location.search)
-      const token = params.get('token')
-      if (token) {
-        setToken(token)
-        window.history.replaceState({}, '', '/repos')
-        setRoute('/repos')
-      } else {
+      const code = params.get('code')
+      window.history.replaceState({}, '', '/auth/callback')
+      if (!code) {
         window.history.replaceState({}, '', '/')
         setRoute('/')
+        return
       }
+      api
+        .exchangeAuthCode(code)
+        .then(({ token }) => {
+          setToken(token)
+          window.history.replaceState({}, '', '/repos')
+          setRoute('/repos')
+        })
+        .catch(() => {
+          clearToken()
+          window.history.replaceState({}, '', '/')
+          setRoute('/')
+        })
       return
     }
 
@@ -57,10 +67,12 @@ export default function App() {
         }
       })
       .catch(() => {
-        setUser(null)
-        if (route === '/repos' || route === '/digests' || route === '/settings') {
-          window.history.replaceState({}, '', '/')
-          setRoute('/')
+        if (!getToken()) {
+          setUser(null)
+          if (route === '/repos' || route === '/digests' || route === '/settings') {
+            window.history.replaceState({}, '', '/')
+            setRoute('/')
+          }
         }
       })
       .finally(() => setAuthChecked(true))
