@@ -13,11 +13,16 @@ import {
   LiquidNavbar,
   Route,
   SectionLabel,
+  SiteFooter,
 } from './LiquidChrome'
 
 function NoticeBanner({ message }: { message: string }) {
   return (
-    <div role="status" aria-live="polite" className="rounded-[16px] border border-hairline bg-surface-card px-4 py-3 text-[14px] font-medium text-body">
+    <div
+      role="status"
+      aria-live="polite"
+      className="ch-card border-l-4 border-l-open-green px-4 py-3 text-[14px] font-semibold text-ink"
+    >
       {message}
     </div>
   )
@@ -25,7 +30,11 @@ function NoticeBanner({ message }: { message: string }) {
 
 function ErrorBanner({ message }: { message: string }) {
   return (
-    <div role="alert" aria-live="polite" className="break-words rounded-[16px] border border-hairline bg-surface-card px-4 py-3 text-[14px] font-medium text-[var(--semantic-down)]">
+    <div
+      role="alert"
+      aria-live="polite"
+      className="ch-card border-l-4 border-l-alert break-words px-4 py-3 text-[14px] font-semibold text-alert"
+    >
       {message}
     </div>
   )
@@ -224,16 +233,16 @@ export function ReposPage({
         onToggleTheme={onToggleTheme}
       />
 
-      <main id="main-content" tabIndex={-1} className="flex-1 bg-surface-soft">
-        <div className="cb-container py-10 sm:py-14 space-y-8">
-          {/* Page Header */}
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-            <div className="space-y-3">
-              <SectionLabel accentDot>Subscriptions</SectionLabel>
-              <h1 className="cb-display-md text-balance text-[32px] sm:text-[44px] text-ink">
+      <main id="main-content" tabIndex={-1} className="flex-1 bg-canvas">
+        {/* Full-Bleed Chase Blue Workspace Header Band */}
+        <section className="bg-primary text-white py-8 sm:py-10">
+          <div className="ch-container flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+            <div className="space-y-2">
+              <div className="ch-eyebrow text-white/90">Subscriptions</div>
+              <h1 className="ch-heading-1 sm:text-[36px] text-white">
                 Repositories you follow
               </h1>
-              <p className="max-w-xl text-[15px] leading-relaxed text-body">
+              <p className="max-w-xl text-[15px] leading-relaxed text-white/90">
                 Choose which public GitHub repositories and signal categories feed into your
                 scheduled digests.
               </p>
@@ -245,7 +254,7 @@ export function ReposPage({
                 onClick={handleSyncNow}
                 disabled={syncing}
                 aria-busy={syncing}
-                className="cb-btn-secondary"
+                className="ch-btn-on-blue-outline"
               >
                 {syncing ? 'Syncing…' : 'Sync now'}
               </button>
@@ -254,53 +263,49 @@ export function ReposPage({
                 onClick={handleOpenStars}
                 aria-expanded={showStars}
                 aria-controls="github-stars-importer"
-                className="cb-btn-secondary"
+                className="ch-btn-on-blue-outline"
               >
                 {showStars ? 'Hide GitHub Stars' : 'Import GitHub Stars'}
               </button>
             </div>
           </div>
+        </section>
 
-          {/* 4-column Telemetry Strip */}
+        <div className="ch-container py-8 sm:py-10 space-y-6">
+          {/* 4-column Chase Stat Cards */}
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-            <div className="rounded-[24px] border border-hairline bg-surface-card p-6">
-              <div className="text-[12px] font-semibold uppercase tracking-wider text-muted">
-                Followed
-              </div>
-              <div className="cb-number mt-2 text-[28px] text-ink">{subscriptions.length}</div>
-            </div>
-            <div className="rounded-[24px] border border-hairline bg-surface-card p-6">
-              <div className="text-[12px] font-semibold uppercase tracking-wider text-muted">
-                Active
-              </div>
-              <div className="cb-number mt-2 text-[28px] text-ink">
-                {activeCount}
+            <div className="ch-card p-5">
+              <div className="ch-eyebrow text-mute">Followed</div>
+              <div className="ch-display-lg ch-tabular mt-2 text-primary">
+                {subscriptions.length}
               </div>
             </div>
-            <div className="rounded-[24px] border border-hairline bg-surface-card p-6">
-              <div className="text-[12px] font-semibold uppercase tracking-wider text-muted">
-                Paused
-              </div>
-              <div className="cb-number mt-2 text-[28px] text-ink">{pausedCount}</div>
+            <div className="ch-card p-5">
+              <div className="ch-eyebrow text-mute">Active</div>
+              <div className="ch-display-lg ch-tabular mt-2 text-open-green">{activeCount}</div>
             </div>
-            <div className="rounded-[24px] border border-hairline bg-surface-card p-6">
-              <div className="text-[12px] font-semibold uppercase tracking-wider text-muted">
-                Last Sync
-              </div>
-                <div className="cb-number mt-3 text-[16px] text-ink">
+            <div className="ch-card p-5">
+              <div className="ch-eyebrow text-mute">Paused</div>
+              <div className="ch-display-lg ch-tabular mt-2 text-slate">{pausedCount}</div>
+            </div>
+            <div className="ch-card p-5">
+              <div className="ch-eyebrow text-mute">Last Sync</div>
+              <div className="ch-heading-4 ch-tabular mt-3 text-ink">
                 {latestSync ? formatTime(latestSync) : 'Pending'}
               </div>
             </div>
           </div>
 
-          {/* Add Repository Card */}
-          <form
-            onSubmit={handleAddRepo}
-            className="rounded-[24px] border border-hairline bg-surface-card p-5 sm:p-8"
-          >
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <div className="min-w-0 flex-1">
-                <label htmlFor="repository-slug" className="sr-only">GitHub repository</label>
+          {/* Add Repository Card (Level 2 elevated card with Chase underline input) */}
+          <form onSubmit={handleAddRepo} className="ch-card-elevated p-6">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
+              <div className="min-w-0 flex-1 space-y-1">
+                <label
+                  htmlFor="repository-slug"
+                  className="block text-[13px] font-semibold text-ink-true"
+                >
+                  Follow a public GitHub repository
+                </label>
                 <input
                   id="repository-slug"
                   name="repository"
@@ -311,11 +316,11 @@ export function ReposPage({
                   pattern="[a-zA-Z0-9._-]+/[a-zA-Z0-9._-]+"
                   value={repoInput}
                   onChange={(e) => setRepoInput(e.target.value)}
-                  placeholder="owner/repo, e.g. vercel/next.js…"
-                  className="cb-input w-full font-mono text-[14px]"
+                  placeholder="owner/repo, e.g. vercel/next.js"
+                  className="ch-input"
                 />
               </div>
-              <button type="submit" disabled={submitting} className="cb-btn-primary sm:self-end">
+              <button type="submit" disabled={submitting} className="ch-btn-primary shrink-0">
                 <span>{submitting ? 'Adding…' : 'Follow Repository'}</span>
                 <ArrowRightIcon className="size-4" />
               </button>
@@ -327,30 +332,38 @@ export function ReposPage({
 
           {/* GitHub Stars Importer */}
           {showStars && (
-            <div id="github-stars-importer" className="rounded-[24px] border border-hairline bg-surface-card p-6 sm:p-8 space-y-5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-hairline-soft pb-4">
+            <div id="github-stars-importer" className="ch-card-elevated p-6 space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-hairline pb-4">
                 <div className="flex items-center gap-3">
                   <SectionLabel accentDot>GitHub Stars</SectionLabel>
-                  <span className="cb-number text-[13px] text-muted">
+                  <span className="ch-tabular text-[13px] font-semibold text-mute">
                     {filteredStars.length} shown
                   </span>
                 </div>
-                <input
-                  aria-label="Filter starred repositories"
-                  name="star-filter"
-                  type="search"
-                  autoComplete="off"
-                  value={starQuery}
-                  onChange={(e) => setStarQuery(e.target.value)}
-                  placeholder="Filter starred repos…"
-                  className="cb-search-pill sm:w-72"
-                />
+                <div className="sm:w-72">
+                  <label htmlFor="star-filter-input" className="sr-only">
+                    Filter starred repositories
+                  </label>
+                  <input
+                    id="star-filter-input"
+                    aria-label="Filter starred repositories"
+                    name="star-filter"
+                    type="search"
+                    autoComplete="off"
+                    value={starQuery}
+                    onChange={(e) => setStarQuery(e.target.value)}
+                    placeholder="Filter starred repos…"
+                    className="ch-input text-[14px]"
+                  />
+                </div>
               </div>
 
               {loadingStars ? (
-              <div role="status" aria-live="polite" className="py-6 text-[14px] text-muted">Loading your GitHub stars…</div>
+                <div role="status" aria-live="polite" className="py-6 text-[14px] text-mute">
+                  Loading your GitHub stars…
+                </div>
               ) : filteredStars.length === 0 ? (
-                <div className="py-4 text-[14px] text-body">
+                <div className="py-4 text-[14px] text-slate">
                   No matching starred public repositories found.
                 </div>
               ) : (
@@ -360,14 +373,14 @@ export function ReposPage({
                     return (
                       <div
                         key={star.fullName}
-                        className="flex items-center justify-between gap-3 rounded-[16px] border border-hairline-soft bg-surface-soft/50 p-4"
+                        className="flex items-center justify-between gap-3 rounded-[4px] border border-hairline bg-canvas p-3.5"
                       >
                         <div className="min-w-0">
-                          <div className="truncate font-mono text-[13px] font-medium text-ink">
+                          <div className="truncate text-[14px] font-semibold text-primary">
                             {star.fullName}
                           </div>
                           {star.description && (
-                            <div className="truncate text-[13px] text-body mt-0.5">
+                            <div className="truncate text-[13px] text-slate mt-0.5">
                               {star.description}
                             </div>
                           )}
@@ -376,11 +389,11 @@ export function ReposPage({
                           type="button"
                           disabled={alreadyFollowed || submitting}
                           onClick={() => followRepo(star.fullName)}
-                          className={`min-h-11 shrink-0 rounded-full px-4 text-[13px] font-semibold transition-colors cursor-pointer ${
+                          className={
                             alreadyFollowed
-                              ? 'bg-surface-strong text-muted cursor-default'
-                              : 'bg-[var(--primary)] text-[var(--on-primary)] hover:bg-[var(--primary-active)]'
-                          }`}
+                              ? 'ch-btn-secondary !min-h-9 !px-3 !text-[13px] shrink-0'
+                              : 'ch-btn-primary !min-h-9 !px-3.5 !text-[13px] shrink-0'
+                          }
                         >
                           {alreadyFollowed ? 'Following' : 'Follow'}
                         </button>
@@ -392,83 +405,129 @@ export function ReposPage({
             </div>
           )}
 
-          {/* Filter Pills */}
+          {/* Chase Underline Filter Tabs */}
           {!loading && subscriptions.length > 0 && (
-            <div className="flex items-center gap-2">
-              {(['ALL', 'ACTIVE', 'PAUSED'] as const).map((tab) => (
-                <button
-                  key={tab}
-                  type="button"
-                  onClick={() => setStatusFilter(tab)}
-                  aria-pressed={statusFilter === tab}
-                  className={`min-h-11 rounded-full px-4 text-[13px] font-semibold transition-colors cursor-pointer ${
-                    statusFilter === tab
-                      ? 'bg-[var(--ink)] text-[var(--canvas)]'
-                      : 'bg-surface-card border border-hairline text-body hover:text-ink'
-                  }`}
-                >
-                  {tab === 'ALL' ? 'All' : tab === 'ACTIVE' ? 'Active' : 'Paused'}
-                </button>
-              ))}
+            <div className="flex items-center gap-1 border-b border-hairline" role="group" aria-label="Subscription status filter">
+              {(['ALL', 'ACTIVE', 'PAUSED'] as const).map((tab) => {
+                const isActive = statusFilter === tab
+                return (
+                  <button
+                    key={tab}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => setStatusFilter(tab)}
+                    className={`relative px-4 py-2.5 text-[14px] transition-colors cursor-pointer ${
+                      isActive ? 'font-semibold text-primary' : 'text-ink hover:text-primary'
+                    }`}
+                  >
+                    {tab === 'ALL' ? 'All repositories' : tab === 'ACTIVE' ? 'Active' : 'Paused'}
+                    {isActive && (
+                      <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] bg-primary" />
+                    )}
+                  </button>
+                )
+              })}
             </div>
           )}
 
           {/* Subscriptions List */}
           {loading ? (
-            <div role="status" aria-live="polite" className="rounded-[24px] border border-hairline bg-surface-card p-10 text-[14px] text-muted">
+            <div role="status" aria-live="polite" className="ch-card p-10 text-[14px] text-mute">
               Loading subscriptions…
             </div>
           ) : filteredSubscriptions.length === 0 ? (
-            <div className="rounded-[24px] border border-hairline bg-surface-card p-12 text-center space-y-2">
-              <div className="text-[18px] font-semibold text-ink">
+            <div className="ch-card p-10 text-center space-y-2">
+              <div className="ch-heading-4 text-ink">
                 {subscriptions.length === 0
                   ? 'No repositories followed yet.'
                   : 'No repositories match this filter.'}
               </div>
-              <p className="text-[14px] text-body">
+              <p className="text-[14px] text-slate">
                 {subscriptions.length === 0
                   ? 'Enter an owner/repo slug above or import directly from your GitHub Stars.'
-                  : 'Switch the status filter above to view your other followed repositories.'}
+                  : 'Switch the status tab above to view your other followed repositories.'}
               </p>
             </div>
           ) : (
-            <div className="rounded-[24px] border border-hairline bg-surface-card overflow-hidden">
-              <div className="divide-y divide-hairline-soft">
+            <div className="ch-card overflow-hidden">
+              <div className="divide-y divide-hairline">
                 {filteredSubscriptions.map((sub) => (
-                  <div
-                    key={sub.id}
-                    className="flex flex-col gap-4 px-5 py-5 sm:px-8"
-                  >
-                    <div className="flex items-center gap-4 min-w-0">
-                      <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-strong text-[12px] font-semibold text-ink">
-                        {repoMonogram(sub.fullName)}
+                  <div key={sub.id} className="flex flex-col gap-4 p-5 sm:p-6">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-[12px] font-bold text-white">
+                          {repoMonogram(sub.fullName)}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <a
+                              href={`https://github.com/${sub.fullName}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="truncate text-[16px] font-semibold text-primary hover:underline"
+                            >
+                              {sub.fullName}
+                            </a>
+                            <span
+                              className={`ch-eyebrow ${
+                                sub.isPaused ? 'text-mute' : 'text-open-green'
+                              }`}
+                            >
+                              {sub.isPaused ? 'PAUSED' : 'ACTIVE'}
+                            </span>
+                          </div>
+                          <div className="ch-tabular text-[12px] text-mute mt-0.5">
+                            {sub.lastSyncedAt
+                              ? `Last synced ${formatDateTime(sub.lastSyncedAt)}`
+                              : 'Pending initial sync'}
+                          </div>
+                        </div>
                       </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2.5">
-                          <a
-                            href={`https://github.com/${sub.fullName}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="truncate text-[16px] font-semibold text-ink transition-colors hover:text-[var(--link)]"
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleToggle(sub, 'isPaused')}
+                          aria-pressed={sub.isPaused}
+                          className="ch-btn-secondary !min-h-9 !px-3.5 !text-[13px]"
+                        >
+                          {sub.isPaused ? 'Resume' : 'Pause'}
+                        </button>
+                        {confirmUnfollowId === sub.id ? (
+                          <div
+                            className="flex items-center gap-2"
+                            role="group"
+                            aria-label={`Unfollow ${sub.fullName}`}
                           >
-                            {sub.fullName}
-                          </a>
-                          <span
-                            className={`cb-number text-[12px] ${
-                              sub.isPaused ? 'text-muted' : 'text-[var(--semantic-up)]'
-                            }`}
+                            <span className="text-[13px] text-slate">Remove {sub.name}?</span>
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(sub.id)}
+                              className="min-h-9 rounded-[4px] border border-alert px-3 text-[13px] font-semibold text-alert hover:bg-alert hover:text-white cursor-pointer"
+                            >
+                              Confirm
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmUnfollowId(null)}
+                              className="min-h-9 rounded-[4px] px-2.5 text-[13px] font-semibold text-slate hover:text-ink cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmUnfollowId(sub.id)}
+                            className="min-h-9 rounded-[4px] px-3 text-[13px] font-semibold text-alert hover:bg-primary-tint/10 cursor-pointer"
                           >
-                            {sub.isPaused ? 'PAUSED' : 'ACTIVE'}
-                          </span>
-                        </div>
-                        <div className="cb-number text-[12px] text-muted mt-1">
-                          {sub.lastSyncedAt
-                            ? `Synced ${formatDateTime(sub.lastSyncedAt)}`
-                            : 'Pending initial sync'}
-                        </div>
+                            Unfollow
+                          </button>
+                        )}
                       </div>
                     </div>
 
+                    {/* Signal Category Toggles */}
                     <div className="flex flex-wrap items-center gap-2">
                       {(
                         [
@@ -483,60 +542,26 @@ export function ReposPage({
                           type="button"
                           onClick={() => handleToggle(sub, field)}
                           aria-pressed={sub[field]}
-                          className={`min-h-11 rounded-full border px-4 text-[13px] font-semibold transition-colors cursor-pointer ${
+                          className={`min-h-9 rounded-[4px] border px-3 text-[13px] font-semibold transition-colors cursor-pointer ${
                             sub[field]
-                              ? 'border-hairline bg-surface-strong text-ink'
-                              : 'border-transparent bg-canvas text-muted hover:bg-surface-soft hover:text-ink'
+                              ? 'border-primary bg-primary-tint/15 text-primary'
+                              : 'border-hairline bg-canvas text-mute hover:text-ink'
                           }`}
                         >
-                          {label}
+                          {sub[field] ? `✓ ${label}` : label}
                         </button>
                       ))}
-
-                      <span className="hidden sm:inline-block h-5 w-px bg-hairline mx-1" aria-hidden="true" />
-
-                      <button
-                        type="button"
-                        onClick={() => handleToggle(sub, 'isPaused')}
-                        aria-pressed={sub.isPaused}
-                        className="min-h-11 rounded-full border border-hairline bg-canvas px-4 text-[13px] font-semibold text-ink transition-colors hover:bg-surface-strong cursor-pointer"
-                      >
-                        {sub.isPaused ? 'Resume' : 'Pause'}
-                      </button>
-                      {confirmUnfollowId === sub.id ? (
-                        <div className="flex items-center gap-2" role="group" aria-label={`Unfollow ${sub.fullName}`}>
-                          <span className="text-[13px] text-body">Remove {sub.name}?</span>
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(sub.id)}
-                            className="min-h-11 rounded-full px-3 text-[13px] font-semibold text-[var(--semantic-down)] hover:bg-surface-soft cursor-pointer"
-                          >
-                            Confirm
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmUnfollowId(null)}
-                            className="min-h-11 rounded-full px-3 text-[13px] font-semibold text-body hover:bg-surface-soft hover:text-ink cursor-pointer"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmUnfollowId(sub.id)}
-                          className="min-h-11 rounded-full px-3 text-[13px] font-semibold text-[var(--semantic-down)] transition-colors hover:bg-surface-soft cursor-pointer"
-                        >
-                          Unfollow
-                        </button>
-                      )}
                     </div>
 
-                    <div className="w-full border-t border-hairline-soft pt-4">
+                    {/* Optional Topic Filter (Underline Input) */}
+                    <div className="w-full border-t border-hairline-soft pt-3">
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                        <div className="min-w-0 flex-1 space-y-2">
-                          <label htmlFor={`topic-filter-${sub.id}`} className="block text-[13px] font-semibold text-ink">
-                            Topic filter <span className="font-normal text-muted">(optional)</span>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <label
+                            htmlFor={`topic-filter-${sub.id}`}
+                            className="block text-[12px] font-semibold text-ink-true"
+                          >
+                            Topic filter <span className="font-normal text-mute">(optional)</span>
                           </label>
                           <input
                             id={`topic-filter-${sub.id}`}
@@ -548,29 +573,34 @@ export function ReposPage({
                             onChange={(e) =>
                               setTopicDrafts((prev) => ({ ...prev, [sub.id]: e.target.value }))
                             }
-                            placeholder="For example, breaking API changes or security fixes…"
-                            className="cb-input w-full text-[14px]"
+                            placeholder="e.g. breaking API changes or security fixes"
+                            className="ch-input text-[14px]"
                           />
                         </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleSaveTopicFilter(sub, topicDrafts[sub.id] ?? sub.topicFilter ?? '')
-                          }
-                          disabled={(topicDrafts[sub.id] ?? sub.topicFilter ?? '') === (sub.topicFilter ?? '')}
-                          className="cb-btn-secondary"
-                        >
-                          Save Filter
-                        </button>
-                        {sub.topicFilter && (
+                        <div className="flex items-center gap-2">
                           <button
                             type="button"
-                            onClick={() => handleSaveTopicFilter(sub, '')}
-                            className="min-h-11 rounded-full px-4 text-[13px] font-semibold text-body transition-colors hover:bg-surface-soft hover:text-ink cursor-pointer"
+                            onClick={() =>
+                              handleSaveTopicFilter(sub, topicDrafts[sub.id] ?? sub.topicFilter ?? '')
+                            }
+                            disabled={
+                              (topicDrafts[sub.id] ?? sub.topicFilter ?? '') ===
+                              (sub.topicFilter ?? '')
+                            }
+                            className="ch-btn-secondary !min-h-9 !px-3.5 !text-[13px]"
                           >
-                            Clear
+                            Save Filter
                           </button>
-                        )}
+                          {sub.topicFilter && (
+                            <button
+                              type="button"
+                              onClick={() => handleSaveTopicFilter(sub, '')}
+                              className="min-h-9 rounded-[4px] px-3 text-[13px] font-semibold text-mute hover:text-ink cursor-pointer"
+                            >
+                              Clear
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -581,6 +611,7 @@ export function ReposPage({
         </div>
       </main>
 
+      <SiteFooter user={user} onNavigate={onNavigate} />
     </div>
   )
 }
@@ -659,27 +690,25 @@ export function DigestsPage({
         onToggleTheme={onToggleTheme}
       />
 
-      <main id="main-content" tabIndex={-1} className="flex-1 bg-surface-soft">
-        <div className="cb-container py-10 sm:py-14 space-y-8">
-          {/* Page Header */}
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-            <div className="space-y-3">
-              <SectionLabel accentDot>Archive</SectionLabel>
-              <h1 className="cb-display-md text-balance text-[32px] sm:text-[44px] text-ink">
-                Digest dispatches
-              </h1>
-              <p className="max-w-xl text-[15px] leading-relaxed text-body">
+      <main id="main-content" tabIndex={-1} className="flex-1 bg-canvas">
+        {/* Full-Bleed Chase Blue Header Band */}
+        <section className="bg-primary text-white py-8 sm:py-10">
+          <div className="ch-container flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+            <div className="space-y-2">
+              <div className="ch-eyebrow text-white/90">Archive</div>
+              <h1 className="ch-heading-1 sm:text-[36px] text-white">Digest dispatches</h1>
+              <p className="max-w-xl text-[15px] leading-relaxed text-white/90">
                 Curated summaries of tagged releases, notable pull requests, high-signal issues, and
                 security advisories.
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-end">
+            <div className="flex flex-wrap items-center gap-3 self-start sm:self-end">
               <select
                 aria-label="Filter digests by repository"
                 value={selectedRepo}
                 onChange={(e) => handleFilterChange(e.target.value)}
-                className="min-h-11 max-w-full rounded-full border border-hairline bg-surface-card px-4 text-[14px] font-semibold text-ink focus-visible:border-[var(--primary)] focus-visible:outline-none cursor-pointer"
+                className="min-h-11 max-w-full rounded-[4px] border border-white/60 bg-white px-3.5 text-[14px] font-semibold text-ink cursor-pointer"
               >
                 <option value="">All repositories</option>
                 {repos.map((r) => (
@@ -693,7 +722,7 @@ export function DigestsPage({
                 onClick={handleGenerate}
                 disabled={generating}
                 aria-busy={generating}
-                className="cb-btn-primary"
+                className="ch-btn-on-blue-outline"
               >
                 <span>
                   {generating
@@ -704,43 +733,49 @@ export function DigestsPage({
               </button>
             </div>
           </div>
+        </section>
 
+        <div className="ch-container py-8 sm:py-10 space-y-6">
           {!loading && digests.length > 0 && (
-            <div className="flex items-center gap-2">
-              {(['ALL', 'WEEKLY', 'DAILY'] as const).map((period) => (
-                <button
-                  key={period}
-                  type="button"
-                  onClick={() => setPeriodFilter(period)}
-                  aria-pressed={periodFilter === period}
-                  className={`min-h-11 rounded-full px-4 text-[13px] font-semibold transition-colors cursor-pointer ${
-                    periodFilter === period
-                      ? 'bg-[var(--ink)] text-[var(--canvas)]'
-                      : 'bg-surface-card border border-hairline text-body hover:text-ink'
-                  }`}
-                >
-                  {period === 'ALL' ? 'All periods' : period === 'WEEKLY' ? 'Weekly' : 'Daily'}
-                </button>
-              ))}
+            <div className="flex items-center gap-1 border-b border-hairline" role="group" aria-label="Digest cadence filter">
+              {(['ALL', 'WEEKLY', 'DAILY'] as const).map((period) => {
+                const isActive = periodFilter === period
+                return (
+                  <button
+                    key={period}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => setPeriodFilter(period)}
+                    className={`relative px-4 py-2.5 text-[14px] transition-colors cursor-pointer ${
+                      isActive ? 'font-semibold text-primary' : 'text-ink hover:text-primary'
+                    }`}
+                  >
+                    {period === 'ALL' ? 'All periods' : period === 'WEEKLY' ? 'Weekly' : 'Daily'}
+                    {isActive && (
+                      <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] bg-primary" />
+                    )}
+                  </button>
+                )
+              })}
             </div>
           )}
 
           {error && <ErrorBanner message={error} />}
 
           {loading ? (
-            <div role="status" aria-live="polite" className="rounded-[24px] border border-hairline bg-surface-card p-10 text-[14px] text-muted">
+            <div role="status" aria-live="polite" className="ch-card p-10 text-[14px] text-mute">
               Loading digests…
             </div>
           ) : visibleDigests.length === 0 ? (
-            <div className="rounded-[24px] border border-hairline bg-surface-card p-8 text-center sm:p-12">
-              <h2 className="text-[18px] font-semibold text-ink">
+            <div className="ch-card p-10 text-center space-y-3">
+              <h2 className="ch-heading-4 text-ink">
                 {digests.length === 0
                   ? selectedRepo
                     ? `No digests for ${selectedRepo}`
                     : 'No digests yet'
                   : 'No digests match these filters'}
               </h2>
-              <p className="mx-auto mt-2 max-w-lg text-[14px] leading-relaxed text-body">
+              <p className="mx-auto max-w-lg text-[14px] leading-relaxed text-slate">
                 {digests.length === 0
                   ? selectedRepo
                     ? 'Try another repository or clear the repository filter to see your full archive.'
@@ -748,35 +783,43 @@ export function DigestsPage({
                   : 'Choose a different repository or period to see more dispatches.'}
               </p>
               {digests.length === 0 && !selectedRepo && (
-                <button type="button" onClick={() => onNavigate('/repos')} className="cb-btn-secondary mt-5">
-                  View repositories
-                </button>
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('/repos')}
+                    className="ch-btn-secondary"
+                  >
+                    View repositories
+                  </button>
+                </div>
               )}
             </div>
           ) : (
-            <div className="space-y-6">
-              {visibleDigests.map((digest) => (
+            <div className="space-y-5">
+              {visibleDigests.map((digest, index) => (
                 <article
                   key={digest.id}
-                  className="rounded-[24px] border border-hairline bg-surface-card p-6 sm:p-8 space-y-5"
+                  className={`${
+                    index === 0 ? 'ch-card-elevated' : 'ch-card'
+                  } p-6 space-y-4`}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline-soft pb-4">
-                    <div className="flex items-center gap-3">
-                      <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-strong text-[12px] font-semibold text-ink">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline pb-4">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-[12px] font-bold text-white">
                         {repoMonogram(digest.repoFullName)}
                       </div>
                       <a
                         href={`https://github.com/${digest.repoFullName}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="min-w-0 break-all text-[18px] font-semibold text-ink transition-colors hover:text-[var(--link)]"
+                        className="min-w-0 break-all ch-heading-4 text-primary hover:underline"
                       >
                         {digest.repoFullName}
                       </a>
                     </div>
-                    <span className="cb-badge cb-number max-w-full break-words">
-                      {digest.periodType === 'WEEKLY' ? 'Weekly' : 'Daily'} · {formatDate(digest.periodStart)} –{' '}
-                      {formatDate(digest.periodEnd)}
+                    <span className="ch-eyebrow ch-tabular border border-hairline px-2.5 py-1 text-charcoal rounded-[4px]">
+                      {digest.periodType === 'WEEKLY' ? 'Weekly' : 'Daily'} ·{' '}
+                      {formatDate(digest.periodStart)} – {formatDate(digest.periodEnd)}
                     </span>
                   </div>
 
@@ -786,32 +829,30 @@ export function DigestsPage({
                         const upperType = item.eventType.toUpperCase()
                         const typeColor =
                           upperType.includes('SECURITY') || upperType.includes('CVE')
-                          ? 'text-[var(--semantic-down)]'
+                            ? 'text-alert'
                             : upperType.includes('RELEASE')
-                              ? 'text-[var(--semantic-up)]'
-                              : 'text-muted'
+                              ? 'text-open-green'
+                              : 'text-secondary'
                         return (
                           <li
                             key={idx}
-                            className="py-3.5 first:pt-1 last:pb-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4"
+                            className="py-3 first:pt-1 last:pb-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4"
                           >
                             <div className="flex items-start gap-3 min-w-0">
-                              <span
-                                className={`cb-number mt-0.5 shrink-0 text-[12px] uppercase ${typeColor}`}
-                              >
+                              <span className={`ch-eyebrow mt-0.5 shrink-0 ${typeColor}`}>
                                 {item.eventType}
                               </span>
                               <a
                                 href={item.url}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="min-w-0 break-words text-[15px] leading-relaxed text-ink transition-colors hover:text-[var(--link)]"
+                                className="min-w-0 break-words text-[15px] leading-relaxed text-link-deep hover:underline"
                               >
                                 {item.title}
                               </a>
                             </div>
                             {item.publishedAt && (
-                              <time className="cb-number shrink-0 text-[12px] text-muted">
+                              <time className="ch-tabular shrink-0 text-[12px] text-mute">
                                 {formatDate(item.publishedAt)}
                               </time>
                             )}
@@ -820,7 +861,7 @@ export function DigestsPage({
                       })}
                     </ul>
                   ) : (
-                    <pre className="whitespace-pre-wrap break-words text-[14px] leading-relaxed text-body font-sans">
+                    <pre className="whitespace-pre-wrap break-words text-[14px] leading-relaxed text-slate font-sans">
                       {digest.summaryMarkdown}
                     </pre>
                   )}
@@ -831,6 +872,7 @@ export function DigestsPage({
         </div>
       </main>
 
+      <SiteFooter user={user} onNavigate={onNavigate} />
     </div>
   )
 }
@@ -863,6 +905,8 @@ export function SettingsPage({
   const [tgLink, setTgLink] = useState<TelegramLink | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [hourError, setHourError] = useState<string | null>(null)
+  const [timezoneError, setTimezoneError] = useState<string | null>(null)
 
   useEffect(() => {
     api
@@ -882,15 +926,21 @@ export function SettingsPage({
     e.preventDefault()
     setError(null)
     setNotice(null)
+    setHourError(null)
+    setTimezoneError(null)
     const preferredHour = Number(hour)
     if (!hour || !Number.isInteger(preferredHour) || preferredHour < 0 || preferredHour > 23) {
-      setError('Enter a preferred hour from 0 to 23.')
+      const msg = 'Enter a preferred hour from 0 to 23.'
+      setHourError(msg)
+      setError(msg)
       return
     }
     try {
       new Intl.DateTimeFormat(undefined, { timeZone: timezone }).format()
     } catch {
-      setError('Enter a valid IANA timezone, such as UTC or Asia/Kolkata.')
+      const msg = 'Enter a valid IANA timezone, such as UTC or Asia/Kolkata.'
+      setTimezoneError(msg)
+      setError(msg)
       return
     }
     setSaving(true)
@@ -986,65 +1036,72 @@ export function SettingsPage({
         onToggleTheme={onToggleTheme}
       />
 
-      <main id="main-content" tabIndex={-1} className="flex-1 bg-surface-soft">
-        <div className="cb-container py-10 sm:py-14 space-y-8">
-          <div className="space-y-3">
-            <SectionLabel accentDot>Delivery &amp; Cadence</SectionLabel>
-            <h1 className="cb-display-md text-balance text-[32px] sm:text-[44px] text-ink">
-              Schedule &amp; channels
-            </h1>
-            <p className="max-w-xl text-[15px] leading-relaxed text-body">
+      <main id="main-content" tabIndex={-1} className="flex-1 bg-canvas">
+        {/* Full-Bleed Chase Blue Header Band */}
+        <section className="bg-primary text-white py-8 sm:py-10">
+          <div className="ch-container space-y-2">
+            <div className="ch-eyebrow text-white/90">Delivery &amp; Cadence</div>
+            <h1 className="ch-heading-1 sm:text-[36px] text-white">Schedule &amp; channels</h1>
+            <p className="max-w-xl text-[15px] leading-relaxed text-white/90">
               Configure when and where you receive your curated repository digests.
             </p>
           </div>
+        </section>
 
+        <div className="ch-container py-8 sm:py-10 space-y-6">
           {notice && <NoticeBanner message={notice} />}
           {error && <ErrorBanner message={error} />}
           {loadingSettings && (
-            <div role="status" aria-live="polite" className="rounded-[24px] border border-hairline bg-surface-card p-8 text-[14px] text-muted">
+            <div role="status" aria-live="polite" className="ch-card p-6 text-[14px] text-mute">
               Loading delivery settings…
             </div>
           )}
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* Left summary column */}
-            <aside className="lg:col-span-4 space-y-6">
-              <div className="rounded-[24px] border border-hairline bg-surface-card p-6 sm:p-8 space-y-4">
-                <div className="text-[12px] font-semibold uppercase tracking-wider text-muted">
-                  Channel Status
-                </div>
+            <aside className="lg:col-span-4 space-y-5">
+              <div className="ch-card p-6 space-y-4">
+                <div className="ch-eyebrow text-mute">Channel Status</div>
                 <div className="divide-y divide-hairline-soft border-t border-hairline-soft">
-                  <div className="py-3.5 flex items-center justify-between gap-2">
-                    <span className="text-[14px] text-body">Account</span>
-                    <span className="cb-number text-[13px] text-ink">@{user.username}</span>
+                  <div className="py-3 flex items-center justify-between gap-2">
+                    <span className="text-[14px] text-slate">Account</span>
+                    <span className="text-[14px] font-semibold text-ink">@{user.username}</span>
                   </div>
-                  <div className="py-3.5 flex items-center justify-between gap-2">
-                    <span className="text-[14px] text-body">Email (Resend)</span>
+                  <div className="py-3 flex items-center justify-between gap-2">
+                    <span className="text-[14px] text-slate">Email (Resend)</span>
                     <span
-                      className={`cb-number text-[12px] uppercase ${
-                        email ? 'text-[var(--semantic-up)]' : 'text-muted'
-                      }`}
+                      className={`ch-eyebrow ${email ? 'text-open-green' : 'text-mute'}`}
                     >
                       {email ? 'Configured' : 'Unset'}
                     </span>
                   </div>
-                  <div className="py-3.5 flex items-center justify-between gap-2">
-                    <span className="text-[14px] text-body">Telegram Bot</span>
+                  <div className="py-3 flex items-center justify-between gap-2">
+                    <span className="text-[14px] text-slate">Telegram Bot</span>
                     <span
-                      className={`cb-number text-[12px] uppercase ${
-                        settings?.telegramLinked ? 'text-[var(--semantic-up)]' : 'text-muted'
+                      className={`ch-eyebrow ${
+                        settings?.telegramLinked ? 'text-open-green' : 'text-mute'
                       }`}
                     >
                       {settings?.telegramLinked ? 'Connected' : 'Not linked'}
                     </span>
                   </div>
-                  <div className="pt-3.5 flex items-center justify-between gap-2">
-                    <span className="text-[14px] text-body">Schedule</span>
-                    <span className="cb-number break-words text-right text-[13px] text-ink">
-                      {frequency === 'WEEKLY' ? 'Weekly' : 'Daily'} · {hour ? `${hour.padStart(2, '0')}:00` : 'Choose hour'} {timezone}
+                  <div className="pt-3 flex items-center justify-between gap-2">
+                    <span className="text-[14px] text-slate">Schedule</span>
+                    <span className="ch-tabular text-right text-[13px] font-semibold text-ink">
+                      {frequency === 'WEEKLY' ? 'Weekly' : 'Daily'} ·{' '}
+                      {hour ? `${hour.padStart(2, '0')}:00` : 'Choose hour'} {timezone}
                     </span>
                   </div>
                 </div>
+              </div>
+
+              <div className="ch-disclosure-block ch-disclosure space-y-2">
+                <p className="font-bold text-ink">Delivery Disclosure</p>
+                <p>
+                  Digests dispatch during the configured preferred hour in your IANA timezone.
+                  Use &ldquo;Send Test Digest Now&rdquo; to verify your Email or Telegram channel
+                  immediately.
+                </p>
               </div>
             </aside>
 
@@ -1053,10 +1110,17 @@ export function SettingsPage({
               <form
                 onSubmit={handleSave}
                 aria-busy={saving}
-                className="rounded-[24px] border border-hairline bg-surface-card p-6 sm:p-8 space-y-6"
+                className="ch-card-elevated p-6 space-y-6"
               >
-                <div className="space-y-2">
-                  <label htmlFor="delivery-email" className="block text-[13px] font-semibold text-ink">
+                <div className="border-b border-hairline-soft pb-3">
+                  <h2 className="ch-heading-4 text-primary">Schedule &amp; Email Preferences</h2>
+                </div>
+
+                <div className="space-y-1">
+                  <label
+                    htmlFor="delivery-email"
+                    className="block text-[13px] font-semibold text-ink-true"
+                  >
                     Email Address (Resend)
                   </label>
                   <input
@@ -1068,29 +1132,37 @@ export function SettingsPage({
                     disabled={loadingSettings || !settings}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="name@example.com…"
-                    className="cb-input w-full"
+                    placeholder="name@example.com"
+                    className="ch-input"
                   />
                 </div>
 
-                <div className="grid sm:grid-cols-3 gap-4">
-                  <div className="space-y-2">
-                    <label htmlFor="digest-frequency" className="block text-[13px] font-semibold text-ink">Frequency</label>
+                <div className="grid sm:grid-cols-3 gap-6">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="digest-frequency"
+                      className="block text-[13px] font-semibold text-ink-true"
+                    >
+                      Frequency
+                    </label>
                     <select
                       id="digest-frequency"
                       name="digest-frequency"
                       disabled={loadingSettings || !settings}
                       value={frequency}
                       onChange={(e) => setFrequency(e.target.value as 'DAILY' | 'WEEKLY')}
-                      className="cb-input w-full"
+                      className="ch-select"
                     >
                       <option value="DAILY">Daily</option>
                       <option value="WEEKLY">Weekly (Mondays)</option>
                     </select>
                   </div>
 
-                  <div className="space-y-2">
-                    <label htmlFor="preferred-hour" className="block text-[13px] font-semibold text-ink">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="preferred-hour"
+                      className="block text-[13px] font-semibold text-ink-true"
+                    >
                       Preferred Hour (0–23)
                     </label>
                     <input
@@ -1100,15 +1172,27 @@ export function SettingsPage({
                       min={0}
                       max={23}
                       required
+                      aria-invalid={hourError ? true : undefined}
                       disabled={loadingSettings || !settings}
                       value={hour}
-                      onChange={(e) => setHour(e.target.value)}
-                      className="cb-input w-full cb-number"
+                      onChange={(e) => {
+                        setHour(e.target.value)
+                        if (hourError) setHourError(null)
+                      }}
+                      className={`ch-input ch-tabular ${hourError ? 'ch-input-error' : ''}`}
                     />
+                    {hourError && (
+                      <p role="alert" className="text-[12px] font-semibold text-error pt-1">
+                        {hourError}
+                      </p>
+                    )}
                   </div>
 
-                  <div className="space-y-2">
-                    <label htmlFor="digest-timezone" className="block text-[13px] font-semibold text-ink">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="digest-timezone"
+                      className="block text-[13px] font-semibold text-ink-true"
+                    >
                       Timezone (IANA)
                     </label>
                     <input
@@ -1118,13 +1202,22 @@ export function SettingsPage({
                       autoComplete="off"
                       spellCheck={false}
                       list="common-timezones"
+                      aria-invalid={timezoneError ? true : undefined}
                       disabled={loadingSettings || !settings}
                       required
                       value={timezone}
-                      onChange={(e) => setTimezone(e.target.value)}
-                      placeholder="UTC or Asia/Kolkata…"
-                      className="cb-input w-full font-mono text-[14px]"
+                      onChange={(e) => {
+                        setTimezone(e.target.value)
+                        if (timezoneError) setTimezoneError(null)
+                      }}
+                      placeholder="UTC or Asia/Kolkata"
+                      className={`ch-input ${timezoneError ? 'ch-input-error' : ''}`}
                     />
+                    {timezoneError && (
+                      <p role="alert" className="text-[12px] font-semibold text-error pt-1">
+                        {timezoneError}
+                      </p>
+                    )}
                     <datalist id="common-timezones">
                       <option value="UTC" />
                       <option value="Asia/Kolkata" />
@@ -1135,43 +1228,47 @@ export function SettingsPage({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline-soft pt-6">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline-soft pt-5">
                   <button
                     type="button"
                     onClick={handleSendTest}
                     disabled={sendingTest || loadingSettings || !settings}
-                    className="cb-btn-secondary"
+                    className="ch-btn-secondary"
                   >
                     {sendingTest ? 'Sending…' : 'Send Test Digest Now'}
                   </button>
                   <button
                     type="submit"
                     disabled={saving || loadingSettings || !settings}
-                    className="cb-btn-primary"
+                    className="ch-btn-primary"
                   >
                     {saving ? 'Saving…' : 'Save Settings'}
                   </button>
                 </div>
               </form>
 
-              <div className="rounded-[24px] border border-hairline bg-surface-card p-6 sm:p-8 space-y-4">
+              <div className="ch-card p-6 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-1">
-                    <h2 className="text-[18px] font-semibold text-ink">Telegram Bot Delivery</h2>
-                    <p className="text-[14px] text-body">
+                    <h2 className="ch-heading-4 text-primary">Telegram Bot Delivery</h2>
+                    <p className="text-[14px] text-slate">
                       Receive digests directly in Telegram alongside or instead of email.
                     </p>
                   </div>
 
                   {settings?.telegramLinked ? (
                     confirmUnlinkTelegram ? (
-                      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Confirm Telegram disconnect">
-                        <span className="text-[13px] text-body">Disconnect Telegram?</span>
+                      <div
+                        className="flex flex-wrap items-center gap-2"
+                        role="group"
+                        aria-label="Confirm Telegram disconnect"
+                      >
+                        <span className="text-[13px] text-slate">Disconnect Telegram?</span>
                         <button
                           type="button"
                           onClick={handleUnlinkTelegram}
                           disabled={unlinkingTelegram}
-                          className="cb-btn-secondary !text-[var(--semantic-down)]"
+                          className="min-h-10 rounded-[4px] border border-alert px-3.5 text-[13px] font-semibold text-alert hover:bg-alert hover:text-white cursor-pointer"
                         >
                           {unlinkingTelegram ? 'Disconnecting…' : 'Confirm'}
                         </button>
@@ -1179,7 +1276,7 @@ export function SettingsPage({
                           type="button"
                           onClick={() => setConfirmUnlinkTelegram(false)}
                           disabled={unlinkingTelegram}
-                          className="cb-btn-secondary"
+                          className="ch-btn-secondary !min-h-10 !px-3.5 !text-[13px]"
                         >
                           Keep connected
                         </button>
@@ -1188,7 +1285,7 @@ export function SettingsPage({
                       <button
                         type="button"
                         onClick={() => setConfirmUnlinkTelegram(true)}
-                        className="cb-btn-secondary self-start !text-[var(--semantic-down)]"
+                        className="min-h-10 self-start rounded-[4px] border border-alert px-4 text-[14px] font-semibold text-alert hover:bg-alert hover:text-white cursor-pointer"
                       >
                         Disconnect
                       </button>
@@ -1198,7 +1295,7 @@ export function SettingsPage({
                       type="button"
                       onClick={handleCreateTelegramLink}
                       disabled={linkingTelegram || loadingSettings || !settings}
-                      className="cb-btn-secondary self-start"
+                      className="ch-btn-primary self-start"
                     >
                       {linkingTelegram ? 'Creating link…' : 'Connect Telegram'}
                     </button>
@@ -1206,40 +1303,40 @@ export function SettingsPage({
                 </div>
 
                 {settings?.telegramLinked && (
-                  <div className="cb-number text-[13px] text-[var(--semantic-up)]">
-                    Telegram is linked and active.
+                  <div className="ch-eyebrow text-open-green">
+                    ✓ Telegram is linked and active
                   </div>
                 )}
 
                 {tgLink && (
-                  <div className="rounded-[16px] border border-hairline-soft bg-surface-soft p-5 space-y-4 text-[14px] text-body">
+                  <div className="rounded-[4px] border border-hairline bg-canvas p-4 space-y-4 text-[14px] text-ink">
                     <div className="space-y-2 break-words">
                       <p>
-                      1. Open{' '}
-                      {tgLink.deepLink ? (
-                        <a
-                          href={tgLink.deepLink}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-medium text-[var(--link)] underline underline-offset-4"
-                        >
-                          the Telegram bot
-                        </a>
-                      ) : (
-                        <span>your Telegram bot</span>
-                      )}{' '}
-                      and send{' '}
-                      <code className="break-all rounded-[8px] border border-hairline bg-surface-card px-2 py-0.5 font-mono text-[13px] text-ink">
-                        /start {tgLink.token}
-                      </code>
-                      .
+                        1. Open{' '}
+                        {tgLink.deepLink ? (
+                          <a
+                            href={tgLink.deepLink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-semibold text-link underline underline-offset-2"
+                          >
+                            the Telegram bot
+                          </a>
+                        ) : (
+                          <span>your Telegram bot</span>
+                        )}{' '}
+                        and send{' '}
+                        <code className="break-all rounded-[4px] border border-hairline bg-canvas px-2 py-0.5 text-[13px] font-semibold text-ink">
+                          /start {tgLink.token}
+                        </code>
+                        .
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={handleVerifyTelegram}
                       disabled={verifyingTelegram}
-                      className="cb-btn-primary"
+                      className="ch-btn-primary"
                     >
                       {verifyingTelegram ? 'Verifying…' : 'Verify Telegram Connection'}
                     </button>
@@ -1251,6 +1348,7 @@ export function SettingsPage({
         </div>
       </main>
 
+      <SiteFooter user={user} onNavigate={onNavigate} />
     </div>
   )
 }

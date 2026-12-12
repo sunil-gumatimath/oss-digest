@@ -1,20 +1,24 @@
+import { useState } from 'react'
 import {
   ArrowRightIcon,
+  ChevronDownIcon,
   GitHubIcon,
   LiquidNavbar,
+  PersonaSegment,
   SectionLabel,
+  SiteFooter,
 } from './LiquidChrome'
 
-const LIVE_SIGNALS = [
+const SAMPLE_SIGNALS = [
   {
     monogram: 'NX',
     repo: 'vercel/next.js',
     category: 'Release',
     title: 'Next.js 16.2: Turbopack persistent caching & partial prerendering',
     metric: 'v16.2.0',
-    status: '+RELEASE',
+    status: 'RELEASE',
     statusTone: 'up' as const,
-    date: '12.11',
+    date: 'Dec 11',
   },
   {
     monogram: 'SB',
@@ -24,7 +28,7 @@ const LIVE_SIGNALS = [
     metric: 'CVE-2026',
     status: 'ADVISORY',
     statusTone: 'down' as const,
-    date: '12.10',
+    date: 'Dec 10',
   },
   {
     monogram: 'TW',
@@ -34,7 +38,7 @@ const LIVE_SIGNALS = [
     metric: '+42 PRs',
     status: 'MERGED',
     statusTone: 'up' as const,
-    date: '12.09',
+    date: 'Dec 09',
   },
   {
     monogram: 'PG',
@@ -43,8 +47,8 @@ const LIVE_SIGNALS = [
     title: 'RFC #8819: Async I/O ring buffer benchmarks on NVMe RAID arrays',
     metric: '128 replies',
     status: 'HIGH SIGNAL',
-    statusTone: 'up' as const,
-    date: '12.07',
+    statusTone: 'info' as const,
+    date: 'Dec 07',
   },
   {
     monogram: 'VT',
@@ -52,9 +56,9 @@ const LIVE_SIGNALS = [
     category: 'Release',
     title: 'Vite 6.1: Environment API stabilization & faster cold module resolution',
     metric: 'v6.1.0',
-    status: '+RELEASE',
+    status: 'RELEASE',
     statusTone: 'up' as const,
-    date: '12.05',
+    date: 'Dec 05',
   },
   {
     monogram: 'OS',
@@ -64,7 +68,95 @@ const LIVE_SIGNALS = [
     metric: 'GHSA-9x2',
     status: 'ADVISORY',
     statusTone: 'down' as const,
-    date: '12.03',
+    date: 'Dec 03',
+  },
+]
+
+const PERSONA_HERO: Record<
+  PersonaSegment,
+  { eyebrow: string; title: string; subtitle: string; statNote: string }
+> = {
+  personal: {
+    eyebrow: 'Personal Digest',
+    title: 'Quiet clarity for every release.',
+    subtitle:
+      'Follow the public GitHub repositories you rely on and receive concise, scheduled summaries of releases, pull requests, and security advisories.',
+    statNote: 'Ideal for individual developers tracking core frameworks and tools.',
+  },
+  teams: {
+    eyebrow: 'Engineering Teams',
+    title: 'Keep every dependency upgrade predictable.',
+    subtitle:
+      'Consolidate breaking changes, CVE patches, and framework releases across your stack into one Monday briefing delivered to email or Telegram.',
+    statNote: 'Built for platform teams monitoring upstream libraries.',
+  },
+  maintainers: {
+    eyebrow: 'Open Source Maintainers',
+    title: 'Track ecosystem shifts without notification fatigue.',
+    subtitle:
+      'Filter out Dependabot and CI noise automatically, apply per-repo AI topic filters, and follow peer repositories on your own schedule.',
+    statNote: 'Designed for maintainers watching adjacent ecosystems.',
+  },
+}
+
+type CategoryTile = {
+  id: string
+  label: string
+  icon: string
+  href: string
+  filter?: string
+}
+
+const CATEGORY_TILES: CategoryTile[] = [
+  { id: 'Release', label: 'Releases', icon: 'tag', href: '#signals', filter: 'Release' },
+  { id: 'Pull Request', label: 'Pull requests', icon: 'pr', href: '#signals', filter: 'Pull Request' },
+  { id: 'RFC Issue', label: 'Issues & RFCs', icon: 'issue', href: '#signals', filter: 'RFC Issue' },
+  { id: 'Security', label: 'Security CVEs', icon: 'shield', href: '#signals', filter: 'Security' },
+  { id: 'email', label: 'Email briefings', icon: 'mail', href: '#cadence' },
+  { id: 'telegram', label: 'Telegram bot', icon: 'chat', href: '#cadence' },
+  { id: 'stars', label: 'GitHub stars', icon: 'star', href: '#how-it-works' },
+  { id: 'filters', label: 'Topic filters', icon: 'filter', href: '#how-it-works' },
+]
+
+const DIGEST_PLANS = [
+  {
+    id: 'daily',
+    eyebrow: 'Daily Coverage',
+    title: 'Daily Briefing',
+    featured: false,
+    cadence: 'Delivered daily · Any hour (0–23)',
+    summary: 'For fast-moving dependencies, active migrations, and security-sensitive stacks.',
+    bullets: [
+      'Delivered every day in your IANA timezone',
+      'Immediate inclusion of GHSA & CVE advisories',
+      'Per-repo toggles for Releases, PRs, Issues, Security',
+    ],
+  },
+  {
+    id: 'weekly',
+    eyebrow: 'Recommended · Most Popular',
+    title: 'Weekly Monday Digest',
+    featured: true,
+    cadence: 'Delivered Mondays · 90-second read',
+    summary: 'Distill a full week of upstream movement into one calm, structured briefing.',
+    bullets: [
+      'Consolidated weekly recap across all followed repos',
+      'Automated Dependabot & CI chore suppression',
+      'One-click GitHub Stars import & on-demand sync',
+    ],
+  },
+  {
+    id: 'security',
+    eyebrow: 'Focused Watch',
+    title: 'Security & Release Watch',
+    featured: false,
+    cadence: 'Custom topic & category filtering',
+    summary: 'Keep noisy issue traffic quiet while surfacing tagged releases and critical fixes.',
+    bullets: [
+      'Toggle off PRs and Issues per repository',
+      'Optional AI topic filter (e.g. "breaking changes")',
+      'Dual-channel Resend Email + Telegram delivery',
+    ],
   },
 ]
 
@@ -89,24 +181,84 @@ const ARCHITECTURE_PILLARS = [
   },
 ]
 
-const SIGNAL_TYPES = [
+const FAQ_ITEMS = [
   {
-    label: 'Releases',
-    detail: 'Semver tags, breaking changes, and migration notes distilled into scannable bullets.',
+    q: 'What GitHub permissions does OSS Digest request?',
+    a: 'OSS Digest uses standard GitHub OAuth to identify your account and optionally list your public starred repositories for one-click import. It only indexes public repositories and never requests write access to your code.',
   },
   {
-    label: 'Pull Requests',
-    detail: 'High-impact merged PRs and architecture shifts without dependency-bump clutter.',
+    q: 'How does automated noise suppression work?',
+    a: 'Before any digest is summarized, routine dependency-bump PRs, automated bot comments, and CI formatting commits are filtered out. You can also set per-repository toggles and an optional AI topic filter.',
   },
   {
-    label: 'Issues & RFCs',
-    detail: 'Active maintainer roadmap threads and widely discussed stability regressions.',
+    q: 'Can I receive digests via both Email and Telegram?',
+    a: 'Yes. In Settings you can configure a delivery email address (powered by Resend), link your Telegram account via a one-time /start verification token, or use both channels together.',
   },
   {
-    label: 'Security Advisories',
-    detail: 'GHSA disclosures, CVEs, and urgent patch releases elevated to the top.',
+    q: 'Can I generate a digest on demand without waiting for my scheduled hour?',
+    a: 'Yes. Inside the workspace you can trigger a manual repository sync on the Repositories page and generate a Daily or Weekly digest immediately from the Digests page.',
   },
 ]
+
+function CategoryIcon({ kind }: { kind: string }) {
+  const cls = 'size-8 text-primary'
+  switch (kind) {
+    case 'tag':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className={cls} aria-hidden="true">
+          <path d="M20.59 13.41l-7.17 7.17a2 2 0 01-2.83 0L2 12V2h10l8.59 8.59a2 2 0 010 2.82z" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="7" cy="7" r="1.5" fill="currentColor" />
+        </svg>
+      )
+    case 'pr':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className={cls} aria-hidden="true">
+          <circle cx="18" cy="18" r="3" />
+          <circle cx="6" cy="6" r="3" />
+          <path d="M13 6h3a2 2 0 012 2v7M6 9v12" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )
+    case 'issue':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className={cls} aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+        </svg>
+      )
+    case 'shield':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className={cls} aria-hidden="true">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M9 12l2 2 4-4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )
+    case 'mail':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className={cls} aria-hidden="true">
+          <rect x="3" y="5" width="18" height="14" rx="2" />
+          <path d="M3 7l9 6 9-6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )
+    case 'chat':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className={cls} aria-hidden="true">
+          <path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )
+    case 'star':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className={cls} aria-hidden="true">
+          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )
+    default:
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className={cls} aria-hidden="true">
+          <path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )
+  }
+}
 
 export function LandingPage({
   theme,
@@ -115,127 +267,78 @@ export function LandingPage({
   theme: 'light' | 'dark'
   onToggleTheme: () => void
 }) {
+  const [persona, setPersona] = useState<PersonaSegment>('personal')
+  const [signalFilter, setSignalFilter] = useState<string>('ALL')
+  const [quickRepo, setQuickRepo] = useState('')
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0)
+
+  const heroCopy = PERSONA_HERO[persona]
+
+  const filteredSignals = SAMPLE_SIGNALS.filter((item) => {
+    const byCategory = signalFilter === 'ALL' || item.category === signalFilter
+    const q = quickRepo.trim().toLowerCase()
+    const bySearch =
+      !q || item.repo.toLowerCase().includes(q) || item.title.toLowerCase().includes(q)
+    return byCategory && bySearch
+  })
+
   return (
     <div className="bg-canvas text-ink flex min-h-screen flex-1 flex-col">
-      <LiquidNavbar theme={theme} onToggleTheme={onToggleTheme} tone="dark" />
+      <LiquidNavbar
+        theme={theme}
+        onToggleTheme={onToggleTheme}
+        persona={persona}
+        onPersonaChange={setPersona}
+      />
 
       <main id="main-content" tabIndex={-1} className="flex-1">
-        {/* 1. Full-Bleed Dark Editorial Hero (#0a0b0d) with Layered Product-UI Card Stack */}
-        <section className="bg-surface-dark text-on-dark">
-          <div className="cb-container py-16 sm:py-20 lg:py-24">
-            <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-12">
-              <div className="lg:col-span-6 space-y-8">
-                <span className="inline-flex items-center gap-2 rounded-full border border-surface-dark-border bg-surface-dark-elevated px-3.5 py-1.5 text-[12px] font-semibold uppercase tracking-wider text-on-dark">
-                  <span className="size-1.5 rounded-full bg-[var(--primary)]" aria-hidden="true" />
-                  Signal Intelligence
-                </span>
+        {/* 1. Signature Full-Bleed Chase Blue Hero Band + White Sign-In Card */}
+        <section className="bg-primary text-white py-12 sm:py-16">
+          <div className="ch-container">
+            <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
+              <div className="lg:col-span-7 space-y-6">
+                <div className="ch-eyebrow text-white/90">{heroCopy.eyebrow}</div>
+                <h1 className="ch-display-xl text-white">{heroCopy.title}</h1>
+                <p className="max-w-xl text-[18px] leading-[1.5] text-white/95">
+                  {heroCopy.subtitle}
+                </p>
 
-                <div className="space-y-5">
-                  <h1 className="cb-display-mega text-balance text-[40px] sm:text-[64px] lg:text-[80px] text-on-dark">
-                    Quiet clarity for every release.
-                  </h1>
-                  <p className="max-w-lg text-[16px] leading-relaxed text-on-dark-soft">
-                    Curated release notes, high-impact pull requests, and security advisories for
-                    the public GitHub repositories you depend on—delivered on your schedule.
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3">
-                  <a href="/oauth2/authorization/github" className="cb-btn-hero">
-                    <GitHubIcon className="size-5" />
-                    <span>Continue with GitHub</span>
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <a href="/oauth2/authorization/github" className="ch-btn-open-green">
+                    <GitHubIcon className="size-4" />
+                    <span>Open free account</span>
                   </a>
-                  <a href="#signals" className="cb-btn-outline-dark">
-                    <span>Explore signals</span>
+                  <a href="#signals" className="ch-btn-on-blue-outline">
+                    <span>Explore sample feed</span>
                     <ArrowRightIcon className="size-4" />
                   </a>
                 </div>
 
-                <div className="grid grid-cols-3 gap-6 border-t border-surface-dark-border pt-6">
-                  <div>
-                    <div className="cb-number text-[18px] text-on-dark">Filtered</div>
-                    <div className="mt-1 text-[13px] text-on-dark-soft">Bot &amp; chore noise</div>
-                  </div>
-                  <div>
-                    <div className="cb-number text-[18px] text-on-dark">2</div>
-                    <div className="mt-1 text-[13px] text-on-dark-soft">Delivery channels</div>
-                  </div>
-                  <div>
-                    <div className="cb-number text-[18px] text-on-dark">Shared</div>
-                    <div className="mt-1 text-[13px] text-on-dark-soft">Repository sync</div>
-                  </div>
-                </div>
+                <p className="text-[13px] text-white/85">{heroCopy.statNote}</p>
               </div>
 
-              {/* Layered Product-UI Mockup Card Stack */}
-              <div className="lg:col-span-6">
-                <div className="relative mx-auto max-w-xl">
-                  {/* Back card layer for depth without shadows */}
-                  <div
-                    aria-hidden="true"
-                    className="hidden sm:block rounded-[24px] border border-surface-dark-border bg-surface-dark-elevated/50 px-6 py-4 mx-6 -mb-3"
-                  >
-                    <div className="flex items-center justify-between text-[12px] text-on-dark-soft">
-                      <span>SAMPLE DELIVERY · YOUR SCHEDULE</span>
-                      <span className="cb-number text-on-dark">PREVIEW</span>
-                    </div>
+              {/* Chase-style Sign-In / Quick-Access White Card */}
+              <div className="lg:col-span-5">
+                <div className="ch-signin-card p-6 sm:p-8 space-y-5">
+                  <div className="space-y-1 border-b border-hairline-soft pb-4">
+                    <h2 className="ch-heading-3 text-ink">Welcome</h2>
+                    <p className="text-[14px] text-mute">
+                      Sign in with GitHub to manage your followed repositories and digest schedule.
+                    </p>
                   </div>
 
-                  {/* Primary Product-UI Card */}
-                  <div className="relative rounded-[24px] border border-surface-dark-border bg-surface-dark-elevated p-6 sm:p-8 space-y-6">
-                    <div className="flex items-center justify-between gap-4 border-b border-surface-dark-border pb-5">
-                      <div>
-                        <div className="text-[12px] font-semibold uppercase tracking-wider text-on-dark-soft">
-                          Example Weekly Digest
-                        </div>
-                        <div className="mt-1 text-[18px] font-semibold text-on-dark">
-                          Followed Repositories
-                        </div>
-                      </div>
-                      <span className="rounded-full bg-surface-dark px-3 py-1 text-[12px] font-semibold text-on-dark">
-                        4 Highlights
-                      </span>
-                    </div>
-
-                    <div className="divide-y divide-surface-dark-border">
-                      {LIVE_SIGNALS.slice(0, 4).map((item) => (
-                        <div
-                          key={item.repo}
-                          className="flex items-center justify-between gap-4 py-4 first:pt-1 last:pb-1"
-                        >
-                          <div className="flex items-center gap-3.5 min-w-0">
-                            <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-dark-border text-[12px] font-semibold text-on-dark">
-                              {item.monogram}
-                            </div>
-                            <div className="min-w-0">
-                              <div className="truncate text-[15px] font-semibold text-on-dark">
-                                {item.repo}
-                              </div>
-                              <div className="truncate text-[13px] text-on-dark-soft">
-                                {item.title}
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="shrink-0 text-right">
-                            <div className="cb-number text-[14px] text-on-dark">{item.metric}</div>
-                            <div
-                              className={`cb-number text-[12px] ${
-                                item.statusTone === 'down'
-                                  ? 'text-[var(--semantic-down)]'
-                                  : 'text-[var(--semantic-up)]'
-                              }`}
-                            >
-                              {item.status}
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-[16px] bg-surface-dark px-4 py-3 text-[13px]">
-                      <span className="text-on-dark-soft">Email &amp; Telegram delivery</span>
-                      <span className="cb-number text-on-dark">Curated signals</span>
+                  <div className="space-y-3 pt-1">
+                    <a href="/oauth2/authorization/github" className="ch-btn-primary w-full">
+                      <GitHubIcon className="size-4" />
+                      <span>Sign in with GitHub</span>
+                    </a>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[14px]">
+                      <a href="#signals" className="text-link hover:underline">
+                        Preview sample feed ›
+                      </a>
+                      <a href="/oauth2/authorization/github" className="text-link hover:underline">
+                        Not enrolled? Start free ›
+                      </a>
                     </div>
                   </div>
                 </div>
@@ -244,203 +347,338 @@ export function LandingPage({
           </div>
         </section>
 
-        {/* 2. White Canvas — Asset-Row Style Live Signal Feed */}
-        <section id="signals" className="bg-canvas py-20 lg:py-24">
-          <div className="cb-container space-y-10">
-            <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-              <div className="space-y-3">
-                <SectionLabel accentDot>Signal Examples</SectionLabel>
-                <h2 className="cb-display-lg text-balance text-[36px] sm:text-[52px] text-ink">
-                  Keep up with what matters.
+        {/* 2. Category Tiles Grid ("Choose what's right for your stack") */}
+        <section id="categories" className="bg-canvas py-14 border-b border-hairline-soft">
+          <div className="ch-container space-y-8">
+            <div className="text-center space-y-2">
+              <SectionLabel>Signal Coverage</SectionLabel>
+              <h2 className="ch-heading-2 text-ink">Choose what&apos;s right for your stack</h2>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+              {CATEGORY_TILES.map((tile) => {
+                const isSelected = tile.filter !== undefined && signalFilter === tile.filter
+                return (
+                  <a
+                    key={tile.id}
+                    href={tile.href}
+                    onClick={() => {
+                      if (tile.filter) setSignalFilter(tile.filter)
+                    }}
+                    className={`flex flex-col items-center justify-start gap-2.5 p-4 text-center transition-colors ${
+                      isSelected ? 'bg-primary-tint/20' : 'hover:bg-primary-tint/10'
+                    }`}
+                  >
+                    <div className="flex size-12 items-center justify-center">
+                      <CategoryIcon kind={tile.icon} />
+                    </div>
+                    <span className="text-[14px] font-semibold text-primary leading-snug">
+                      {tile.label}
+                    </span>
+                  </a>
+                )
+              })}
+            </div>
+          </div>
+        </section>
+
+        {/* 3. Product Cards Row ("Choose your digest cadence") */}
+        <section id="cadence" className="bg-canvas py-16">
+          <div className="ch-container space-y-10">
+            <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+              <div className="space-y-2">
+                <SectionLabel accentDot>Digest Plans</SectionLabel>
+                <h2 className="ch-heading-2 text-ink">
+                  Three ways to keep your repositories in focus
                 </h2>
               </div>
-              <p className="max-w-md text-[15px] leading-relaxed text-body">
-                A sample of the releases, merged pull requests, active discussions, and security
-                notices a digest can bring together.
+              <p className="max-w-md text-[14px] text-mute">
+                Every account includes unlimited public repository subscriptions, bot filtering, and
+                both Email and Telegram delivery at no cost.
               </p>
             </div>
 
-            <div className="rounded-[24px] border border-hairline bg-surface-card overflow-hidden">
-              <div className="divide-y divide-hairline-soft">
-                {LIVE_SIGNALS.map((item) => (
-                  <div
-                    key={item.repo}
-                    className="flex flex-col gap-4 px-6 py-5 transition-colors hover:bg-surface-soft/60 sm:flex-row sm:items-center sm:justify-between sm:px-8"
-                  >
-                    <div className="flex items-center gap-4 min-w-0">
-                      <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-strong text-[12px] font-semibold text-ink">
-                        {item.monogram}
-                      </div>
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[16px] font-semibold text-ink">{item.repo}</span>
-                          <span className="text-[13px] text-muted">{item.category}</span>
-                        </div>
-                        <p className="truncate text-[14px] text-body">{item.title}</p>
-                      </div>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              {DIGEST_PLANS.map((plan) => (
+                <article
+                  key={plan.id}
+                  className={`${
+                    plan.featured ? 'ch-card-featured' : 'ch-card-elevated'
+                  } p-6 flex flex-col justify-between gap-6`}
+                >
+                  <div className="space-y-4">
+                    <div className="space-y-1.5">
+                      <div className="ch-eyebrow text-mute">{plan.eyebrow}</div>
+                      <h3 className="ch-heading-4 text-primary">{plan.title}</h3>
                     </div>
 
-                    <div className="flex items-center justify-between gap-6 sm:justify-end shrink-0">
-                      <div className="text-left sm:text-right">
-                        <div className="cb-number text-[16px] text-ink">{item.metric}</div>
-                        <div
-                          className={`cb-number text-[13px] ${
-                            item.statusTone === 'down'
-                              ? 'text-[var(--semantic-down)]'
-                              : 'text-[var(--semantic-up)]'
-                          }`}
-                        >
-                          {item.status}
-                        </div>
-                      </div>
+                    <p className="text-[14px] leading-relaxed text-slate">{plan.summary}</p>
+
+                    <ul className="space-y-2 border-t border-hairline-soft pt-4 text-[14px] text-ink">
+                      {plan.bullets.map((bullet) => (
+                        <li key={bullet} className="flex items-start gap-2">
+                          <span className="font-bold text-open-green" aria-hidden="true">
+                            ✓
+                          </span>
+                          <span>{bullet}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="space-y-3 border-t border-hairline-soft pt-4">
+                    <div className="text-[13px] font-semibold text-charcoal">{plan.cadence}</div>
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <a href="/oauth2/authorization/github" className="ch-btn-primary flex-1">
+                        Open now
+                      </a>
+                      <a href="#signals" className="ch-btn-secondary flex-1">
+                        View sample
+                      </a>
                     </div>
                   </div>
-                ))}
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* 4. Rewards-Style Stats + Hairline Data Table ("Sample Live Signal Feed") */}
+        <section id="signals" className="bg-canvas py-16 border-y border-hairline">
+          <div className="ch-container space-y-10">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="ch-card p-6 text-center">
+                <div className="ch-display-lg ch-tabular text-primary">Zero</div>
+                <div className="mt-2 text-[14px] font-semibold text-ink">
+                  Dependabot &amp; CI chore clutter
+                </div>
+              </div>
+              <div className="ch-card p-6 text-center">
+                <div className="ch-display-lg ch-tabular text-primary">2 Channels</div>
+                <div className="mt-2 text-[14px] font-semibold text-ink">
+                  Resend Email &amp; Telegram Bot
+                </div>
+              </div>
+              <div className="ch-card p-6 text-center">
+                <div className="ch-display-lg ch-tabular text-primary">1 Shared Sync</div>
+                <div className="mt-2 text-[14px] font-semibold text-ink">
+                  Rate-limit safe repository polling
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+                <div className="space-y-1.5">
+                  <SectionLabel accentDot>Signal Preview</SectionLabel>
+                  <h2 className="ch-heading-2 text-ink">Keep up with what matters</h2>
+                  <p className="text-[13px] text-mute">
+                    Sample data for illustration — live signals appear after GitHub OAuth.
+                  </p>
+                </div>
+
+                {/* Chase Persona-style Underline Tabs for Category Filtering */}
+                <div className="flex flex-wrap items-center gap-1 border-b border-hairline" role="group" aria-label="Filter signal preview">
+                  {(['ALL', 'Release', 'Security', 'Pull Request', 'RFC Issue'] as const).map(
+                    (cat) => {
+                      const active = signalFilter === cat
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setSignalFilter(cat)}
+                          className={`relative px-3 py-2 text-[14px] transition-colors cursor-pointer ${
+                            active
+                              ? 'font-semibold text-primary'
+                              : 'font-normal text-ink hover:text-primary'
+                          }`}
+                        >
+                          {cat === 'ALL' ? 'All signals' : cat}
+                          {active && (
+                            <span
+                              aria-hidden="true"
+                              className="absolute inset-x-0 bottom-0 h-[2px] bg-primary"
+                            />
+                          )}
+                        </button>
+                      )
+                    },
+                  )}
+                </div>
+              </div>
+
+              <div className="max-w-sm space-y-1">
+                <label
+                  htmlFor="sample-feed-filter"
+                  className="block text-[13px] font-semibold text-ink-true"
+                >
+                  Filter sample feed
+                </label>
+                <input
+                  id="sample-feed-filter"
+                  name="sample-feed-filter"
+                  type="search"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={quickRepo}
+                  onChange={(e) => setQuickRepo(e.target.value)}
+                  placeholder="e.g. next.js, spring-boot"
+                  className="ch-input text-[14px]"
+                />
+              </div>
+
+              <div className="ch-card overflow-x-auto">
+                <table className="w-full border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-hairline bg-surface">
+                      <th className="ch-eyebrow px-4 py-3 text-mute">Repository</th>
+                      <th className="ch-eyebrow px-4 py-3 text-mute">Category</th>
+                      <th className="ch-eyebrow px-4 py-3 text-mute">Highlight</th>
+                      <th className="ch-eyebrow px-4 py-3 text-right text-mute">Ref</th>
+                      <th className="ch-eyebrow px-4 py-3 text-right text-mute">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-hairline-soft text-[14px]">
+                    {filteredSignals.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="px-4 py-8 text-center text-mute">
+                          No sample signals match &ldquo;{quickRepo}&rdquo;.{' '}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setQuickRepo('')
+                              setSignalFilter('ALL')
+                            }}
+                            className="font-semibold text-primary underline cursor-pointer"
+                          >
+                            Reset filter
+                          </button>
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredSignals.map((item) => (
+                        <tr
+                          key={item.repo}
+                          className="transition-colors hover:bg-primary-tint/10"
+                        >
+                          <td className="px-4 py-3.5 font-semibold text-primary whitespace-nowrap">
+                            {item.repo}
+                          </td>
+                          <td className="px-4 py-3.5 text-charcoal whitespace-nowrap">
+                            {item.category}
+                          </td>
+                          <td className="px-4 py-3.5 text-ink">{item.title}</td>
+                          <td className="px-4 py-3.5 text-right ch-tabular text-charcoal whitespace-nowrap">
+                            {item.metric}
+                          </td>
+                          <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                            <span
+                              className={`ch-eyebrow ${
+                                item.statusTone === 'down'
+                                  ? 'text-alert'
+                                  : item.statusTone === 'up'
+                                    ? 'text-open-green'
+                                    : 'text-secondary'
+                              }`}
+                            >
+                              {item.status}
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
               </div>
             </div>
           </div>
         </section>
 
-        {/* 3. Soft Gray Elevation Band — Architecture & Signal Categories */}
-        <section id="architecture" className="bg-surface-soft py-20 lg:py-24">
-          <div className="cb-container space-y-12">
-            <div className="max-w-2xl space-y-3">
-              <SectionLabel accentDot>Architecture</SectionLabel>
-              <h2 className="cb-display-lg text-balance text-[36px] sm:text-[52px] text-ink">
-                Built for calm, institutional signal.
+        {/* 5. Mid-Page Full-Bleed Chase Blue Callout Band */}
+        <section className="bg-primary text-white py-8">
+          <div className="ch-container flex flex-col items-start justify-between gap-4 md:flex-row md:items-center">
+            <div className="space-y-1">
+              <h2 className="ch-heading-3 text-white">
+                Need dependable signal without inbox noise?
               </h2>
-              <p className="text-[16px] leading-relaxed text-body">
+              <p className="text-[15px] text-white/90">
+                Connect your GitHub account in seconds and import your starred repositories.
+              </p>
+            </div>
+            <a href="/oauth2/authorization/github" className="ch-btn-on-blue-outline shrink-0">
+              <GitHubIcon className="size-4" />
+              <span>Continue with GitHub</span>
+            </a>
+          </div>
+        </section>
+
+        {/* 6. Benefit Icon Row ("How OSS Digest Works") */}
+        <section id="how-it-works" className="bg-canvas py-16 border-b border-hairline-soft">
+          <div className="ch-container space-y-10">
+            <div className="max-w-2xl space-y-2">
+              <SectionLabel accentDot>Architecture</SectionLabel>
+              <h2 className="ch-heading-2 text-ink">Built for calm, institutional signal</h2>
+              <p className="text-[16px] text-slate">
                 Every followed repository is ingested once, stripped of automated chore activity,
                 and summarized into concise highlights tailored to your per-repo toggles.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+            <div className="grid grid-cols-1 gap-8 md:grid-cols-3">
               {ARCHITECTURE_PILLARS.map((pillar) => (
-                <div
-                  key={pillar.step}
-                  className="rounded-[24px] border border-hairline bg-surface-card p-8 flex flex-col justify-between gap-8"
-                >
-                  <div className="flex size-10 items-center justify-center rounded-full bg-surface-strong cb-number text-[14px] text-ink">
+                <div key={pillar.step} className="space-y-3">
+                  <div className="flex size-12 items-center justify-center rounded-full border border-primary text-[16px] font-bold text-primary ch-tabular">
                     {pillar.step}
                   </div>
-                  <div className="space-y-2.5">
-                    <h3 className="text-[18px] font-semibold text-ink">{pillar.title}</h3>
-                    <p className="text-[15px] leading-relaxed text-body">{pillar.description}</p>
+                  <h3 className="ch-heading-4 text-ink">{pillar.title}</h3>
+                  <p className="text-[14px] leading-relaxed text-slate">{pillar.description}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* 7. Accordion FAQ ("Explore additional details") */}
+        <section id="faq" className="bg-canvas py-16">
+          <div className="ch-container max-w-3xl space-y-6">
+            <div className="space-y-2">
+              <SectionLabel accentDot>Questions &amp; Details</SectionLabel>
+              <h2 className="ch-heading-2 text-ink">Explore how OSS Digest works</h2>
+            </div>
+
+            <div className="border-t border-hairline">
+              {FAQ_ITEMS.map((item, idx) => {
+                const isOpen = openFaqIndex === idx
+                return (
+                  <div key={item.q} className="border-b border-hairline">
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
+                      className="flex w-full items-center justify-between gap-4 py-4 px-2 text-left text-[16px] font-semibold text-primary hover:bg-primary-tint/10 transition-colors cursor-pointer"
+                    >
+                      <span>{item.q}</span>
+                      <ChevronDownIcon
+                        className={`size-5 shrink-0 text-primary transition-transform ${
+                          isOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+                    {isOpen && (
+                      <div className="px-2 pb-5 text-[14px] leading-relaxed text-slate">
+                        {item.a}
+                      </div>
+                    )}
                   </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {SIGNAL_TYPES.map((sig) => (
-                <div
-                  key={sig.label}
-                  className="rounded-[24px] border border-hairline bg-surface-card p-6 space-y-2"
-                >
-                  <div className="text-[15px] font-semibold text-ink">{sig.label}</div>
-                  <p className="text-[14px] leading-relaxed text-body">{sig.detail}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* 4. White Canvas — Cadence Modes (Light Card + Dark Inverted Featured Card) */}
-        <section id="cadence" className="bg-canvas py-20 lg:py-24">
-          <div className="cb-container space-y-12">
-            <div className="max-w-2xl space-y-3">
-              <SectionLabel accentDot>Cadence &amp; Delivery</SectionLabel>
-              <h2 className="cb-display-lg text-balance text-[36px] sm:text-[52px] text-ink">
-                Your schedule, your channels.
-              </h2>
-            </div>
-
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-              <div className="rounded-[24px] border border-hairline bg-surface-card p-8 flex flex-col justify-between gap-8">
-                <div className="space-y-4">
-                  <span className="cb-badge">Daily Digest</span>
-                  <h3 className="cb-display-sm text-[32px] text-ink">Daily coverage</h3>
-                  <p className="text-[15px] leading-relaxed text-body">
-                    Ideal for core infrastructure, security-sensitive dependencies, and active
-                    migration windows.
-                  </p>
-                  <ul className="space-y-2.5 pt-2 text-[14px] text-body">
-                    <li className="flex items-center gap-2.5">
-                      <span className="cb-number text-[13px] text-[var(--semantic-up)]" aria-hidden="true">✓</span>
-                      Delivered every day at your preferred hour
-                    </li>
-                    <li className="flex items-center gap-2.5">
-                      <span className="cb-number text-[13px] text-[var(--semantic-up)]" aria-hidden="true">✓</span>
-                      Security advisories and patch releases in your digest
-                    </li>
-                    <li className="flex items-center gap-2.5">
-                      <span className="cb-number text-[13px] text-[var(--semantic-up)]" aria-hidden="true">✓</span>
-                      Resend Email + Telegram Bot support
-                    </li>
-                  </ul>
-                </div>
-
-                <a href="/oauth2/authorization/github" className="cb-btn-secondary w-full">
-                  Configure Daily Cadence
-                </a>
-              </div>
-
-              <div className="rounded-[24px] bg-surface-dark text-on-dark p-8 flex flex-col justify-between gap-8">
-                <div className="space-y-4">
-                  <span className="inline-flex items-center rounded-full bg-surface-dark-elevated px-3 py-1 text-[12px] font-semibold uppercase tracking-wider text-on-dark">
-                    Recommended · Weekly Briefing
-                  </span>
-                  <h3 className="cb-display-sm text-[32px] text-on-dark">Monday morning clarity</h3>
-                  <p className="text-[15px] leading-relaxed text-on-dark-soft">
-                    Distill an entire week of releases, merged PRs, and RFCs across all your
-                    followed repositories into a single 90-second read.
-                  </p>
-                  <ul className="space-y-2.5 pt-2 text-[14px] text-on-dark-soft">
-                    <li className="flex items-center gap-2.5">
-                      <span className="cb-number text-[13px] text-on-dark" aria-hidden="true">✓</span>
-                      Consolidated Monday briefing in your IANA timezone
-                    </li>
-                    <li className="flex items-center gap-2.5">
-                      <span className="cb-number text-[13px] text-on-dark" aria-hidden="true">✓</span>
-                      Per-repository toggles for Releases, PRs, Issues, Security
-                    </li>
-                    <li className="flex items-center gap-2.5">
-                      <span className="cb-number text-[13px] text-on-dark" aria-hidden="true">✓</span>
-                      One-click GitHub Stars import &amp; on-demand generation
-                    </li>
-                  </ul>
-                </div>
-
-                <a href="/oauth2/authorization/github" className="cb-btn-primary w-full">
-                  <GitHubIcon className="size-4" />
-                  <span>Start with GitHub</span>
-                </a>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* 5. Full-Bleed Dark Pre-Footer CTA Band */}
-        <section className="bg-surface-dark text-on-dark py-24">
-          <div className="cb-container flex flex-col items-center text-center space-y-6">
-            <h2 className="cb-display-lg text-balance text-[36px] sm:text-[52px] max-w-2xl text-on-dark">
-              Take control of your open source signal.
-            </h2>
-            <p className="max-w-md text-[16px] leading-relaxed text-on-dark-soft">
-              Connect GitHub in seconds, import your starred repositories, and receive your first
-              curated digest today.
-            </p>
-            <div className="pt-2">
-              <a href="/oauth2/authorization/github" className="cb-btn-hero">
-                <GitHubIcon className="size-5" />
-                <span>Continue with GitHub</span>
-              </a>
+                )
+              })}
             </div>
           </div>
         </section>
       </main>
 
+      <SiteFooter />
     </div>
   )
 }

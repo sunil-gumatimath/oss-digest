@@ -91,9 +91,14 @@ export default function App() {
 
   if (route === '/auth/callback' || (!authChecked && getToken())) {
     return (
-      <div className="bg-canvas min-h-screen flex flex-col items-center justify-center gap-3 px-6">
-        <SectionLabel accentDot>Authenticating</SectionLabel>
-        <p className="cb-display-sm text-[20px] text-ink">Signing you in with GitHub…</p>
+      <div className="bg-canvas min-h-screen flex flex-col items-center justify-center gap-4 px-6">
+        <div className="ch-card-elevated max-w-md w-full p-8 text-center space-y-3">
+          <SectionLabel accentDot>Authenticating</SectionLabel>
+          <p className="ch-heading-3 text-ink">Signing you in with GitHub…</p>
+          <p className="text-[14px] text-mute">
+            Verifying your OAuth session and loading your followed repositories.
+          </p>
+        </div>
       </div>
     )
   }

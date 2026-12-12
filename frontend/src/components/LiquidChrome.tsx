@@ -2,6 +2,7 @@ import { ReactNode, useEffect, useState } from 'react'
 import { User } from '../api'
 
 export type Route = '/' | '/repos' | '/digests' | '/settings' | '/auth/callback'
+export type PersonaSegment = 'personal' | 'teams' | 'maintainers'
 
 export function useTheme() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
@@ -20,7 +21,7 @@ export function useTheme() {
     }
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', theme === 'dark' ? '#0a0b0d' : '#ffffff')
+      ?.setAttribute('content', theme === 'dark' ? '#0b1320' : '#ffffff')
     try {
       localStorage.setItem('oss_digest_theme', theme)
     } catch {
@@ -59,14 +60,27 @@ export function ArrowRightIcon({ className = 'size-4' }: { className?: string })
   )
 }
 
+export function ChevronDownIcon({ className = 'size-4' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
 export function ThemeToggleButton({
   theme,
   onToggle,
-  tone = 'light',
 }: {
   theme: 'light' | 'dark'
   onToggle: () => void
-  tone?: 'light' | 'dark'
 }) {
   return (
     <button
@@ -74,14 +88,10 @@ export function ThemeToggleButton({
       onClick={onToggle}
       aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
       title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-      className={`inline-flex size-11 shrink-0 items-center justify-center rounded-full border transition-colors cursor-pointer ${
-        tone === 'dark'
-          ? 'border-surface-dark-border bg-surface-dark-elevated text-on-dark-soft hover:text-on-dark'
-          : 'border-hairline bg-canvas text-body hover:bg-surface-strong hover:text-ink'
-      }`}
+      className="inline-flex h-9 items-center gap-1.5 rounded-[4px] border border-hairline bg-canvas px-2.5 text-[12px] font-semibold text-charcoal transition-colors hover:text-primary cursor-pointer"
     >
       {theme === 'dark' ? (
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-4" aria-hidden="true">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-3.5" aria-hidden="true">
           <circle cx="8" cy="8" r="3" />
           <path
             d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"
@@ -89,10 +99,11 @@ export function ThemeToggleButton({
           />
         </svg>
       ) : (
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-4" aria-hidden="true">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-3.5" aria-hidden="true">
           <path d="M13.2 9.8A5.5 5.5 0 016.2 2.8a5.5 5.5 0 107 7z" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       )}
+      <span className="hidden sm:inline">{theme === 'dark' ? 'Light' : 'Dark'}</span>
     </button>
   )
 }
@@ -105,9 +116,9 @@ export function SectionLabel({
   accentDot?: boolean
 }) {
   return (
-    <span className="cb-badge">
+    <span className="ch-eyebrow inline-flex items-center gap-2 text-primary">
       {accentDot && (
-        <span aria-hidden="true" className="inline-block size-1.5 rounded-full bg-[var(--primary)]" />
+        <span aria-hidden="true" className="inline-block size-1.5 bg-primary" />
       )}
       <span>{children}</span>
     </span>
@@ -121,10 +132,18 @@ const WORKSPACE_TABS = [
 ] as const
 
 const LANDING_LINKS = [
-  ['#signals', 'Signals'],
-  ['#architecture', 'Architecture'],
-  ['#cadence', 'Cadence'],
+  ['#categories', 'Coverage'],
+  ['#cadence', 'Digest Plans'],
+  ['#signals', 'Live Feed'],
+  ['#how-it-works', 'How It Works'],
+  ['#faq', 'FAQ'],
 ] as const
+
+const PERSONA_TABS: { id: PersonaSegment; label: string }[] = [
+  { id: 'personal', label: 'Personal' },
+  { id: 'teams', label: 'Engineering Teams' },
+  { id: 'maintainers', label: 'Maintainers' },
+]
 
 export function LiquidNavbar({
   user,
@@ -133,7 +152,8 @@ export function LiquidNavbar({
   onLogout,
   theme,
   onToggleTheme,
-  tone = 'light',
+  persona = 'personal',
+  onPersonaChange,
 }: {
   user?: User | null
   activeRoute?: Route
@@ -141,24 +161,72 @@ export function LiquidNavbar({
   onLogout?: () => void
   theme: 'light' | 'dark'
   onToggleTheme: () => void
-  tone?: 'light' | 'dark'
+  persona?: PersonaSegment
+  onPersonaChange?: (segment: PersonaSegment) => void
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const isDark = tone === 'dark'
 
   return (
     <>
-      <a className="cb-skip-link" href="#main-content">
+      <a className="ch-skip-link" href="#main-content">
         Skip to main content
       </a>
-      <header
-        className={`z-50 border-b backdrop-blur-md ${
-          isDark
-            ? 'border-surface-dark-border bg-surface-dark text-on-dark'
-            : 'sticky top-0 border-hairline bg-canvas/95 text-ink'
-        }`}
-      >
-        <div className="cb-container flex h-16 items-center justify-between gap-4">
+
+      <header className="sticky top-0 z-50 border-b border-hairline bg-canvas text-ink">
+        {/* Top Persona & Utility Strip */}
+        <div className="border-b border-hairline-soft bg-canvas">
+          <div className="ch-container flex min-h-9 items-center justify-between gap-4 text-[13px]">
+            <div className="flex items-center gap-1 overflow-x-auto" role="group" aria-label="Audience segments">
+              {user ? (
+                <span className="py-1.5 text-[12px] font-semibold text-mute">
+                  OSS Digest Workspace · Authenticated via GitHub
+                </span>
+              ) : (
+                PERSONA_TABS.map((tab) => {
+                  const isSelected = persona === tab.id
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => onPersonaChange?.(tab.id)}
+                      className={`relative whitespace-nowrap px-3 py-2 text-[13px] transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'font-semibold text-primary'
+                          : 'font-normal text-ink hover:text-primary'
+                      }`}
+                    >
+                      {tab.label}
+                      {isSelected && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute inset-x-0 bottom-0 h-[2px] bg-primary"
+                        />
+                      )}
+                    </button>
+                  )
+                })
+              )}
+            </div>
+
+            <div className="flex shrink-0 items-center gap-4">
+              {!user && (
+                <div className="hidden items-center gap-4 text-[12px] text-charcoal lg:flex">
+                  <a href="#how-it-works" className="hover:text-primary">
+                    Architecture
+                  </a>
+                  <a href="#faq" className="hover:text-primary">
+                    Help &amp; FAQ
+                  </a>
+                </div>
+              )}
+              <ThemeToggleButton theme={theme} onToggle={onToggleTheme} />
+            </div>
+          </div>
+        </div>
+
+        {/* Main Chase Nav Bar (56px height) */}
+        <div className="ch-container flex h-14 items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-8">
             <a
               href={user ? '/repos' : '/'}
@@ -170,14 +238,14 @@ export function LiquidNavbar({
               }}
               className="flex shrink-0 items-center gap-2.5 text-left"
             >
-              <img src="/logo.svg" alt="" className="size-8 rounded-full" width="32" height="32" />
-              <span className={`text-[16px] font-semibold tracking-tight sm:text-[18px] ${isDark ? 'text-on-dark' : 'text-ink'}`}>
-                oss digest
+              <img src="/logo.svg" alt="" className="size-7" width="28" height="28" />
+              <span className="text-[18px] font-bold tracking-tight text-primary">
+                OSS DIGEST
               </span>
             </a>
 
             {user && onNavigate ? (
-              <nav aria-label="Primary navigation" className="hidden h-16 items-center gap-1 md:flex">
+              <nav aria-label="Primary navigation" className="hidden h-14 items-center gap-1 md:flex">
                 {WORKSPACE_TABS.map(([routePath, label]) => {
                   const isActive = activeRoute === routePath
                   return (
@@ -189,15 +257,17 @@ export function LiquidNavbar({
                         event.preventDefault()
                         onNavigate(routePath)
                       }}
-                      className={`relative inline-flex h-full items-center px-3.5 text-[14px] font-medium transition-colors ${
-                        isActive ? 'font-semibold text-ink' : 'text-body hover:text-ink'
+                      className={`relative inline-flex h-full items-center px-3.5 text-[14px] transition-colors ${
+                        isActive
+                          ? 'font-semibold text-primary'
+                          : 'font-normal text-ink hover:text-primary'
                       }`}
                     >
                       {label}
                       {isActive && (
                         <span
                           aria-hidden="true"
-                          className="absolute inset-x-3.5 bottom-0 h-[2px] bg-[var(--primary)]"
+                          className="absolute inset-x-3.5 bottom-0 h-[2px] bg-primary"
                         />
                       )}
                     </a>
@@ -205,16 +275,12 @@ export function LiquidNavbar({
                 })}
               </nav>
             ) : (
-              <nav aria-label="Landing page" className="hidden items-center gap-1 md:flex">
+              <nav aria-label="Landing page" className="hidden h-14 items-center gap-1 md:flex">
                 {LANDING_LINKS.map(([href, label]) => (
                   <a
                     key={href}
                     href={href}
-                    className={`inline-flex h-10 items-center rounded-full px-3.5 text-[14px] font-medium transition-colors ${
-                      isDark
-                        ? 'text-on-dark-soft hover:bg-surface-dark-elevated hover:text-on-dark'
-                        : 'text-ink hover:bg-surface-soft'
-                    }`}
+                    className="inline-flex h-full items-center px-3 text-[14px] font-normal text-ink transition-colors hover:text-primary"
                   >
                     {label}
                   </a>
@@ -224,24 +290,29 @@ export function LiquidNavbar({
           </div>
 
           <div className="flex shrink-0 items-center gap-2.5">
-            <ThemeToggleButton theme={theme} onToggle={onToggleTheme} tone={tone} />
             {user ? (
               <>
-                <span className="hidden max-w-40 truncate items-center rounded-full bg-surface-strong px-3 py-1.5 text-[12px] font-semibold text-ink sm:inline-flex">
+                <span className="hidden max-w-44 truncate border border-hairline bg-canvas px-3 py-1 text-[13px] font-semibold text-ink sm:inline-flex rounded-[4px]">
                   @{user.username}
                 </span>
-                <button type="button" onClick={onLogout} className="cb-btn-secondary">
+                <button type="button" onClick={onLogout} className="ch-btn-secondary !min-h-9 !px-3.5 !text-[14px]">
                   Sign out
                 </button>
               </>
             ) : (
               <>
-                <a href="/oauth2/authorization/github" className="cb-btn-secondary hidden sm:inline-flex">
+                <a
+                  href="/oauth2/authorization/github"
+                  className="ch-btn-primary !min-h-9 !px-4 !text-[14px] hidden sm:inline-flex"
+                >
                   Sign in
                 </a>
-                <a href="/oauth2/authorization/github" className="cb-btn-primary !px-4 sm:!px-5">
-                  <span className="hidden sm:inline">Get started</span>
-                  <span className="sm:hidden">Start</span>
+                <a
+                  href="/oauth2/authorization/github"
+                  className="ch-btn-open-green !min-h-9 !px-3 sm:!px-4 !text-[14px]"
+                >
+                  <span className="hidden sm:inline">Open free account</span>
+                  <span className="sm:hidden">Open account</span>
                 </a>
                 <button
                   type="button"
@@ -249,11 +320,7 @@ export function LiquidNavbar({
                   aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
                   aria-expanded={mobileMenuOpen}
                   aria-controls="landing-mobile-nav"
-                  className={`inline-flex size-11 items-center justify-center rounded-full border md:hidden ${
-                    isDark
-                      ? 'border-surface-dark-border bg-surface-dark-elevated text-on-dark hover:bg-surface-dark-border'
-                      : 'border-hairline bg-canvas text-ink hover:bg-surface-strong'
-                  }`}
+                  className="inline-flex size-10 items-center justify-center rounded-[4px] border border-hairline bg-canvas text-ink hover:border-primary md:hidden cursor-pointer"
                 >
                   <svg
                     viewBox="0 0 16 16"
@@ -275,9 +342,10 @@ export function LiquidNavbar({
           </div>
         </div>
 
+        {/* Workspace mobile nav */}
         {user && onNavigate && (
-          <nav aria-label="Workspace navigation" className="border-t border-hairline bg-canvas md:hidden">
-            <div className="cb-container flex items-center justify-between gap-2 py-2">
+          <nav aria-label="Workspace navigation" className="border-t border-hairline-soft bg-canvas md:hidden">
+            <div className="ch-container flex items-center justify-between gap-2">
               {WORKSPACE_TABS.map(([routePath, label]) => {
                 const isActive = activeRoute === routePath
                 return (
@@ -289,13 +357,14 @@ export function LiquidNavbar({
                       event.preventDefault()
                       onNavigate(routePath)
                     }}
-                    className={`flex min-h-11 flex-1 items-center justify-center rounded-full text-center text-[13px] font-semibold transition-colors ${
-                      isActive
-                        ? 'bg-surface-strong text-ink'
-                        : 'text-body hover:bg-surface-strong hover:text-ink'
+                    className={`relative flex min-h-11 flex-1 items-center justify-center text-center text-[14px] transition-colors ${
+                      isActive ? 'font-semibold text-primary' : 'text-ink hover:text-primary'
                     }`}
                   >
                     {label}
+                    {isActive && (
+                      <span aria-hidden="true" className="absolute inset-x-2 bottom-0 h-[2px] bg-primary" />
+                    )}
                   </a>
                 )
               })}
@@ -303,23 +372,30 @@ export function LiquidNavbar({
           </nav>
         )}
 
+        {/* Landing mobile nav */}
         {!user && (
           <div
             id="landing-mobile-nav"
             hidden={!mobileMenuOpen}
             className="border-t border-hairline bg-canvas md:hidden"
           >
-            <nav aria-label="Landing page links" className="cb-container flex flex-col divide-y divide-hairline py-2">
+            <nav aria-label="Landing page links" className="ch-container flex flex-col divide-y divide-hairline-soft py-2">
               {LANDING_LINKS.map(([href, label]) => (
                 <a
                   key={href}
                   href={href}
                   onClick={() => setMobileMenuOpen(false)}
-                  className="min-h-11 py-3 text-[15px] font-medium text-ink"
+                  className="min-h-11 py-3 text-[15px] font-semibold text-primary"
                 >
                   {label}
                 </a>
               ))}
+              <a
+                href="/oauth2/authorization/github"
+                className="min-h-11 py-3 text-[15px] font-semibold text-ink"
+              >
+                Sign in with GitHub
+              </a>
             </nav>
           </div>
         )}
@@ -328,3 +404,137 @@ export function LiquidNavbar({
   )
 }
 
+export function SiteFooter({
+  user,
+  onNavigate,
+}: {
+  user?: User | null
+  onNavigate?: (route: Route) => void
+}) {
+  const [openColumn, setOpenColumn] = useState<string | null>(null)
+
+  const columns = [
+    {
+      id: 'signals',
+      title: 'Signal Categories',
+      links: [
+        { label: 'Tagged Releases & Semver', href: user ? '/repos' : '#signals', route: '/repos' as Route },
+        { label: 'High-Impact Pull Requests', href: user ? '/repos' : '#signals', route: '/repos' as Route },
+        { label: 'RFCs & Maintainer Issues', href: user ? '/repos' : '#signals', route: '/repos' as Route },
+        { label: 'GHSA & CVE Advisories', href: user ? '/repos' : '#signals', route: '/repos' as Route },
+      ],
+    },
+    {
+      id: 'delivery',
+      title: 'Delivery & Cadence',
+      links: [
+        { label: 'Daily Digest Briefings', href: user ? '/digests' : '#cadence', route: '/digests' as Route },
+        { label: 'Weekly Monday Summary', href: user ? '/digests' : '#cadence', route: '/digests' as Route },
+        { label: 'Resend Email Delivery', href: user ? '/settings' : '#cadence', route: '/settings' as Route },
+        { label: 'Telegram Bot Alerts', href: user ? '/settings' : '#cadence', route: '/settings' as Route },
+      ],
+    },
+    {
+      id: 'workspace',
+      title: 'Workspace Tools',
+      links: [
+        { label: 'Followed Repositories', href: user ? '/repos' : '/oauth2/authorization/github', route: '/repos' as Route },
+        { label: 'GitHub Stars Importer', href: user ? '/repos' : '/oauth2/authorization/github', route: '/repos' as Route },
+        { label: 'AI Topic Filters', href: user ? '/repos' : '/oauth2/authorization/github', route: '/repos' as Route },
+        { label: 'On-Demand Dispatch', href: user ? '/digests' : '/oauth2/authorization/github', route: '/digests' as Route },
+      ],
+    },
+  ]
+
+  return (
+    <footer className="border-t border-hairline bg-canvas text-ink">
+      {/* Disclosure Block */}
+      <div className="ch-disclosure-block">
+        <div className="ch-container space-y-2 ch-disclosure">
+          <p className="font-bold text-ink-true uppercase tracking-wide">
+            PUBLIC REPOSITORY COVERAGE · READ-ONLY GITHUB OAUTH · NO PRIVATE CODE INGESTION
+          </p>
+          <p>
+            OSS Digest indexes publicly accessible GitHub release tags, pull requests, issues, and
+            security advisories. Automated bot dependency bumps and CI formatting commits are filtered
+            before digest generation. Delivery cadence honors your configured IANA timezone and
+            preferred hour;{' '}
+            <a
+              href="/oauth2/authorization/github"
+              className="text-link-deep underline underline-offset-2"
+            >
+              GitHub OAuth permissions
+            </a>{' '}
+            can be revoked at any time from your GitHub account settings.
+          </p>
+        </div>
+      </div>
+
+      {/* Multi-column Chase Footer Band (accordions on mobile < md, 2-col tablet, 4-col desktop) */}
+      <div className="ch-container py-10 md:py-14">
+        <div className="grid grid-cols-1 gap-0 md:grid-cols-2 md:gap-8 lg:grid-cols-4">
+          {columns.map((col) => {
+            const isOpen = openColumn === col.id
+            return (
+              <div key={col.id} className="border-b border-hairline md:border-none py-3 md:py-0 space-y-3">
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => setOpenColumn(isOpen ? null : col.id)}
+                  className="flex w-full items-center justify-between text-left ch-heading-5 text-ink md:hidden cursor-pointer"
+                >
+                  <span>{col.title}</span>
+                  <ChevronDownIcon className={`size-4 text-primary transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                </button>
+                <h3 className="hidden md:block ch-heading-5 text-ink">{col.title}</h3>
+                <ul className={`${isOpen ? 'block' : 'hidden'} md:block space-y-2 text-[14px]`}>
+                  {col.links.map((item) => (
+                    <li key={item.label}>
+                      <a
+                        href={item.href}
+                        onClick={(e) => {
+                          if (user && onNavigate) {
+                            e.preventDefault()
+                            onNavigate(item.route)
+                          }
+                        }}
+                        className="text-link-deep hover:underline"
+                      >
+                        {item.label}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )
+          })}
+
+          <div className="pt-6 md:pt-0 space-y-3">
+            <h3 className="ch-heading-5 text-ink">Trust &amp; Architecture</h3>
+            <div className="ch-fdic-badge">
+              Open Source · Read-Only OAuth
+            </div>
+            <p className="ch-disclosure text-mute">
+              Shared repository polling eliminates duplicate API traffic across subscribers and
+              automatically backs off under GitHub rate limits.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Navy Disclaimer Bottom Band */}
+      <div className="bg-navy text-white">
+        <div className="ch-container flex flex-col items-start justify-between gap-3 py-5 text-[12px] sm:flex-row sm:items-center">
+          <div className="flex items-center gap-2.5">
+            <img src="/logo.svg" alt="" className="size-5" width="20" height="20" />
+            <span className="font-semibold tracking-wide">OSS DIGEST</span>
+            <span className="text-white/75">· Calm, institutional signal for open source teams</span>
+          </div>
+          <div className="text-white/80">
+            Built for GitHub release intelligence · Open source repository digests
+          </div>
+        </div>
+      </div>
+    </footer>
+  )
+}
