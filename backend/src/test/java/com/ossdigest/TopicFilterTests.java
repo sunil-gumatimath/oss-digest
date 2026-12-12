@@ -131,5 +131,34 @@ class TopicFilterTests {
         var empty = summarizationService.getOrGenerateForSubscription(
                 updated, RepoSummary.PeriodType.WEEKLY, window.start(), window.end());
         assertThat(empty).isEmpty();
+
+        // Topic filter matches relevant events ranked past the top 15
+        Repository r = updated.getRepository();
+        for (int i = 0; i < 16; i++) {
+            RepoEvent pr = new RepoEvent();
+            pr.setRepository(r);
+            pr.setEventType(RepoEvent.EventType.RELEASE);
+            pr.setExternalId("rel-noise-" + i);
+            pr.setTitle("Release v19." + i);
+            pr.setUrl("https://github.com/facebook/react/releases/tag/v19." + i);
+            pr.setLabelsJson("[\"release\"]");
+            pr.setPublishedAt(Instant.now());
+            repoEventRepository.save(pr);
+        }
+        RepoEvent deepMatch = new RepoEvent();
+        deepMatch.setRepository(r);
+        deepMatch.setEventType(RepoEvent.EventType.PR);
+        deepMatch.setExternalId("pr-deep");
+        deepMatch.setTitle("Support kubernetes hydration probe");
+        deepMatch.setUrl("https://github.com/facebook/react/pull/5000");
+        deepMatch.setLabelsJson("[]");
+        deepMatch.setPublishedAt(Instant.now().minusSeconds(60));
+        repoEventRepository.save(deepMatch);
+
+        var deepResult = summarizationService.getOrGenerateForSubscription(
+                updated, RepoSummary.PeriodType.WEEKLY, window.start(), window.end());
+        assertThat(deepResult).isPresent();
+        assertThat(deepResult.get().highlights()).extracting(SummarizationService.HighlightItem::title)
+                .contains("Support kubernetes hydration probe");
     }
 }

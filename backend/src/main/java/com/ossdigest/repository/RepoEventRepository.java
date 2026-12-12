@@ -19,4 +19,10 @@ public interface RepoEventRepository extends JpaRepository<RepoEvent, Long> {
             Long repositoryId,
             Instant after
     );
+
+    List<RepoEvent> findByRepositoryIdAndPublishedAtGreaterThanEqualAndPublishedAtLessThanOrderByPublishedAtDesc(
+            Long repositoryId,
+            Instant startInclusive,
+            Instant endExclusive
+    );
 }

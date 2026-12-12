@@ -14,6 +14,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -21,6 +22,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -113,12 +115,55 @@ class DeliveryAndSettingsTests {
                 .andExpect(jsonPath("$.digestFrequency").value("DAILY"))
                 .andExpect(jsonPath("$.preferredHour").value(9));
 
-        String actionToken = jwtService.generateSubscriptionActionToken(user.getId(), sub.getId());
+        String actionToken = jwtService.generateSubscriptionActionToken(user.getId(), sub.getId(), "pause");
         mockMvc.perform(get("/api/actions/pause?token=" + actionToken))
+                .andExpect(status().isOk());
+        assertThat(subscriptionRepository.findById(sub.getId()).orElseThrow().isPaused()).isFalse();
+
+        mockMvc.perform(post("/api/actions/pause?token=" + actionToken))
                 .andExpect(status().isOk());
 
         Subscription updated = subscriptionRepository.findById(sub.getId()).orElseThrow();
         assertThat(updated.isPaused()).isTrue();
+    }
+
+    @Test
+    void telegramFormattingHandlesAccentsAndSafeTruncation() {
+        var longSection = new EmailDeliveryService.RepoDigestSection(
+                "org/repo",
+                java.util.stream.IntStream.range(0, 40)
+                        .mapToObj(i -> new SummarizationService.HighlightItem(
+                                "PR",
+                                "Fix résumé & <auth> item " + i + " " + "x".repeat(80),
+                                "https://github.com/org/repo/pull/" + i,
+                                Instant.now()
+                        ))
+                        .toList(),
+                "https://example.com/api/actions/pause?token=abc",
+                "https://example.com/api/actions/unsubscribe?token=def"
+        );
+        TelegramDeliveryService tg = new TelegramDeliveryService(
+                org.springframework.web.client.RestClient.builder(),
+                "123456:test-token"
+        );
+        String msg = tg.formatDigestMessage(List.of(longSection));
+        assertThat(msg).doesNotContain("&eacute;");
+        assertThat(msg).contains("Additional updates available");
+
+        var shortSection = new EmailDeliveryService.RepoDigestSection(
+                "org/repo",
+                List.of(new SummarizationService.HighlightItem(
+                        "PR",
+                        "Fix résumé & <auth>",
+                        "https://github.com/org/repo/pull/1",
+                        Instant.now()
+                )),
+                "https://example.com/api/actions/pause?token=abc",
+                "https://example.com/api/actions/unsubscribe?token=def"
+        );
+        String shortMsg = tg.formatDigestMessage(List.of(shortSection));
+        assertThat(shortMsg).contains("Fix résumé &amp; &lt;auth&gt;");
+        assertThat(shortMsg).doesNotContain("&eacute;");
     }
 
     @Test

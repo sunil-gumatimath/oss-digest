@@ -7,7 +7,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.util.HtmlUtils;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.util.List;
 import java.util.Map;
@@ -17,6 +17,7 @@ import java.util.Optional;
 public class TelegramDeliveryService {
 
     private static final Logger log = LoggerFactory.getLogger(TelegramDeliveryService.class);
+    private static final int MAX_MESSAGE_LENGTH = 3900;
 
     private final RestClient restClient;
     private final String botToken;
@@ -50,8 +51,10 @@ public class TelegramDeliveryService {
                 cachedBotUsername = res.result().username();
                 return cachedBotUsername;
             }
+        } catch (RestClientResponseException e) {
+            log.warn("Failed to fetch Telegram bot info: HTTP {}", e.getStatusCode().value());
         } catch (Exception e) {
-            log.warn("Failed to fetch Telegram bot info: {}", e.getMessage());
+            log.warn("Failed to fetch Telegram bot info");
         }
         return "";
     }
@@ -69,15 +72,20 @@ public class TelegramDeliveryService {
                 return Optional.empty();
             }
             for (Update u : res.result()) {
-                if (u.message() != null && u.message().text() != null) {
+                if (u.message() != null
+                        && u.message().chat() != null
+                        && "private".equalsIgnoreCase(u.message().chat().type())
+                        && u.message().text() != null) {
                     String text = u.message().text().trim();
-                    if (text.equals("/start " + linkToken) || text.equals(linkToken)) {
+                    if (text.equals("/start " + linkToken)) {
                         return Optional.of(String.valueOf(u.message().chat().id()));
                     }
                 }
             }
+        } catch (RestClientResponseException e) {
+            log.warn("Failed to poll Telegram updates: HTTP {}", e.getStatusCode().value());
         } catch (Exception e) {
-            log.warn("Failed to poll Telegram updates: {}", e.getMessage());
+            log.warn("Failed to poll Telegram updates");
         }
         return Optional.empty();
     }
@@ -86,34 +94,65 @@ public class TelegramDeliveryService {
         if (!isConfigured()) {
             throw new IllegalStateException("Telegram bot token is not configured");
         }
+        String text = formatDigestMessage(sections);
+
+        try {
+            restClient.post()
+                    .uri("/bot" + botToken + "/sendMessage")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of(
+                            "chat_id", chatId,
+                            "text", text,
+                            "parse_mode", "HTML",
+                            "disable_web_page_preview", true
+                    ))
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (RestClientResponseException e) {
+            throw new IllegalStateException("Telegram API error: HTTP " + e.getStatusCode().value());
+        } catch (Exception e) {
+            throw new IllegalStateException("Telegram delivery transport failure");
+        }
+    }
+
+    public String formatDigestMessage(List<EmailDeliveryService.RepoDigestSection> sections) {
         StringBuilder sb = new StringBuilder();
         sb.append("<b>OSS Digest</b>\n\n");
+        String truncationNote = "<i>Additional updates available in OSS Digest.</i>";
+
         for (var section : sections) {
-            sb.append("<b>").append(HtmlUtils.htmlEscape(section.repoFullName())).append("</b>\n");
+            StringBuilder secBuilder = new StringBuilder();
+            secBuilder.append("<b>").append(escapeTelegramHtml(section.repoFullName())).append("</b>\n");
             for (var item : section.highlights()) {
-                sb.append("• [").append(HtmlUtils.htmlEscape(item.eventType())).append("] ")
-                        .append("<a href=\"").append(HtmlUtils.htmlEscape(item.url())).append("\">")
-                        .append(HtmlUtils.htmlEscape(item.title())).append("</a>\n");
+                secBuilder.append("• [").append(escapeTelegramHtml(item.eventType())).append("] ")
+                        .append("<a href=\"").append(escapeTelegramHtml(item.url())).append("\">")
+                        .append(escapeTelegramHtml(item.title())).append("</a>\n");
             }
-            sb.append("<a href=\"").append(HtmlUtils.htmlEscape(section.pauseUrl())).append("\">Pause repo</a>\n\n");
-        }
+            secBuilder.append("<a href=\"").append(escapeTelegramHtml(section.pauseUrl())).append("\">Pause repo</a>\n\n");
 
-        String text = sb.toString();
-        if (text.length() > 4000) {
-            text = text.substring(0, 3990) + "\n...";
+            if (sb.length() + secBuilder.length() + truncationNote.length() > MAX_MESSAGE_LENGTH) {
+                sb.append(truncationNote);
+                break;
+            }
+            sb.append(secBuilder);
         }
+        return sb.toString();
+    }
 
-        restClient.post()
-                .uri("/bot" + botToken + "/sendMessage")
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of(
-                        "chat_id", chatId,
-                        "text", text,
-                        "parse_mode", "HTML",
-                        "disable_web_page_preview", true
-                ))
-                .retrieve()
-                .toBodilessEntity();
+    static String escapeTelegramHtml(String input) {
+        if (input == null) return "";
+        StringBuilder out = new StringBuilder(input.length());
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+            switch (c) {
+                case '&' -> out.append("&amp;");
+                case '<' -> out.append("&lt;");
+                case '>' -> out.append("&gt;");
+                case '"' -> out.append("&quot;");
+                default -> out.append(c);
+            }
+        }
+        return out.toString();
     }
 
     private record GetMeResponse(boolean ok, BotUser result) {
@@ -126,7 +165,7 @@ public class TelegramDeliveryService {
 
     private record Update(@JsonProperty("update_id") long updateId, Message message) {
         private record Message(Chat chat, String text) {
-            private record Chat(long id) {
+            private record Chat(long id, String type) {
             }
         }
     }

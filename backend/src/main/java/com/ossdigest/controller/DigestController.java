@@ -50,7 +50,7 @@ public class DigestController {
             Authentication authentication,
             @RequestParam(required = false) String repo
     ) {
-        Long userId = (Long) authentication.getPrincipal();
+        Long userId = requireUserId(authentication);
         List<Long> repoIds = subscriptionRepository.findByUserIdOrderByCreatedAtDesc(userId)
                 .stream()
                 .map(Subscription::getRepository)
@@ -74,7 +74,7 @@ public class DigestController {
             Authentication authentication,
             @RequestParam(required = false) RepoSummary.PeriodType periodType
     ) {
-        Long userId = (Long) authentication.getPrincipal();
+        Long userId = requireUserId(authentication);
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
 
@@ -107,7 +107,7 @@ public class DigestController {
 
     @PostMapping("/send-test")
     public DigestDeliveryService.DeliveryResult sendTestDigest(Authentication authentication) {
-        Long userId = (Long) authentication.getPrincipal();
+        Long userId = requireUserId(authentication);
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
 
@@ -116,6 +116,13 @@ public class DigestController {
                 : RepoSummary.PeriodType.WEEKLY;
         var window = summarizationService.currentPeriodWindow(resolvedType);
         return digestDeliveryService.deliverToUser(user, resolvedType, window, true);
+    }
+
+    private Long requireUserId(Authentication authentication) {
+        if (authentication == null || !(authentication.getPrincipal() instanceof Long userId)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
+        }
+        return userId;
     }
 
     private DigestEntryResponse toResponse(RepoSummary s) {

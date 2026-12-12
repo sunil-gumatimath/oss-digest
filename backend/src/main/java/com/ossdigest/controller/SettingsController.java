@@ -9,12 +9,17 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.security.SecureRandom;
 import java.time.ZoneId;
-import java.util.UUID;
+import java.util.HexFormat;
+import java.util.regex.Pattern;
 
 @RestController
 @RequestMapping("/api/settings")
 public class SettingsController {
+
+    private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
+    private final SecureRandom secureRandom = new SecureRandom();
 
     private final UserRepository userRepository;
     private final TelegramDeliveryService telegramDeliveryService;
@@ -41,7 +46,15 @@ public class SettingsController {
     ) {
         User user = getUser(authentication);
         if (request.email() != null) {
-            user.setEmail(request.email().trim().isEmpty() ? null : request.email().trim());
+            String trimmedEmail = request.email().trim();
+            if (trimmedEmail.isEmpty()) {
+                user.setEmail(null);
+            } else {
+                if (trimmedEmail.length() > 255 || !EMAIL_PATTERN.matcher(trimmedEmail).matches()) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid email address");
+                }
+                user.setEmail(trimmedEmail);
+            }
         }
         if (request.timezone() != null) {
             try {
@@ -72,7 +85,9 @@ public class SettingsController {
     @Transactional
     public TelegramLinkResponse createTelegramLink(Authentication authentication) {
         User user = getUser(authentication);
-        String token = UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        byte[] bytes = new byte[16];
+        secureRandom.nextBytes(bytes);
+        String token = HexFormat.of().formatHex(bytes);
         user.setTelegramLinkToken(token);
         userRepository.save(user);
 
@@ -112,7 +127,9 @@ public class SettingsController {
     }
 
     private User getUser(Authentication authentication) {
-        Long userId = (Long) authentication.getPrincipal();
+        if (authentication == null || !(authentication.getPrincipal() instanceof Long userId)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
+        }
         return userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
     }
