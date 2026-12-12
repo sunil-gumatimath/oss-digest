@@ -64,21 +64,21 @@ docker-compose.yml     PostgreSQL, backend, and frontend containers
    cp .env.example .env
    ```
 
-2. Set at least these values in `.env`:
+2. Set at least these values in `.env` (generate a strong 256-bit `JWT_SECRET` with `openssl rand -hex 32`):
 
    ```dotenv
    GITHUB_CLIENT_ID=your-github-client-id
    GITHUB_CLIENT_SECRET=your-github-client-secret
-   JWT_SECRET=a-long-random-secret
+   JWT_SECRET=<output-of-openssl-rand-hex-32>
    ```
 
-3. Register a GitHub OAuth app with this callback URL:
+3. Register a GitHub OAuth app with this callback URL for Docker Compose:
 
    ```text
-   http://localhost:8080/login/oauth2/code/github
+   http://localhost:5173/login/oauth2/code/github
    ```
 
-   Set `FRONTEND_URL=http://localhost:5173` so login redirects back to the SPA.
+   Set `FRONTEND_URL=http://localhost:5173` so login redirects back to the SPA. Behind HTTPS in production, set `GITHUB_REDIRECT_URI` to your exact HTTPS callback URL.
 
 4. Build and start the stack:
 
@@ -110,14 +110,14 @@ Start PostgreSQL:
 docker compose up postgres -d
 ```
 
-Run the backend:
+Run the backend after loading `.env` (e.g. `set -a; source .env; set +a` on macOS/Linux):
 
 ```bash
 cd backend
 ./mvnw spring-boot:run
 ```
 
-If Maven Wrapper files are not present, use `mvn spring-boot:run` instead. The backend defaults to `http://localhost:8080`.
+If Maven Wrapper files are not present, use `mvn spring-boot:run` instead. The backend defaults to `http://localhost:8080`, and the Vite dev proxy forwards `/api`, `/oauth2`, and `/login` with `changeOrigin: true`, so for local Vite development register `http://localhost:8080/login/oauth2/code/github` as the OAuth callback URL.
 
 Run the frontend in another terminal:
 
@@ -140,12 +140,13 @@ Copy `.env.example` as a starting point.
 | `POSTGRES_PASSWORD` | `oss_digest` | PostgreSQL password |
 | `POSTGRES_HOST` | `localhost` | Backend database host; Compose overrides this to `postgres` |
 | `POSTGRES_PORT` | `5432` | PostgreSQL port |
-| `SERVER_PORT` | `8080` | Backend HTTP port |
+| `SERVER_PORT` | `8080` | Host port mapping in Docker Compose (container listens on `8080`) or backend port when run locally |
 | `FRONTEND_URL` | `http://localhost:5173` | OAuth success redirect and delivery links |
-| `JWT_SECRET` | built-in development placeholder | JWT signing secret; replace outside local development |
+| `JWT_SECRET` | required | 32+ character JWT signing secret (rejects blank, short, or placeholder values) |
 | `GITHUB_CLIENT_ID` | placeholder | GitHub OAuth app client ID |
 | `GITHUB_CLIENT_SECRET` | placeholder | GitHub OAuth app client secret |
-| `GITHUB_TOKEN` | empty | Optional fallback GitHub PAT for sync and repository/star requests |
+| `GITHUB_REDIRECT_URI` | `{baseUrl}/{action}/oauth2/code/{registrationId}` | Explicit OAuth callback URL override (useful behind HTTPS ingress) |
+| `GITHUB_TOKEN` | empty | Optional fallback GitHub PAT for scheduled sync and repository validation (star imports use the signed-in user's OAuth token) |
 | `GEMINI_API_KEY` | empty | Enables Gemini summarization |
 | `GEMINI_MODEL` | `gemini-2.5-flash` | Gemini model name |
 | `OPENAI_API_KEY` | empty | Enables OpenAI summarization |
@@ -192,7 +193,7 @@ All application endpoints except health, OAuth routes, and public signed actions
 | `POST` | `/api/digests/generate` | Generate or reuse digests for the current period |
 | `POST` | `/api/digests/send-test` | Send a forced test digest |
 | `GET/PATCH` | `/api/settings` | Read/update digest settings |
-| `POST/DELETE` | `/api/settings/telegram/link` | Generate or use Telegram linking data |
+| `POST` | `/api/settings/telegram/link` | Generate Telegram linking data |
 | `POST` | `/api/settings/telegram/verify` | Verify a Telegram link |
 | `DELETE` | `/api/settings/telegram` | Unlink Telegram |
 
