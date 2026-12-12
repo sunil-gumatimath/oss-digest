@@ -1,64 +1,138 @@
 import { useEffect, useState } from 'react'
+import { api, clearToken, getToken, setToken, User } from './api'
+import { LandingPage } from './components/LandingPage'
+import { Route, SectionLabel, useTheme } from './components/LiquidChrome'
+import { DigestsPage, ReposPage, SettingsPage } from './components/WorkspacePages'
 
-interface HealthResponse {
-  status: string
-  service: string
-  timestamp: string
+function getCurrentRoute(): Route {
+  const path = window.location.pathname
+  if (path === '/auth/callback') return '/auth/callback'
+  if (path === '/repos') return '/repos'
+  if (path === '/digests') return '/digests'
+  if (path === '/settings') return '/settings'
+  return '/'
 }
 
 export default function App() {
-  const [health, setHealth] = useState<HealthResponse | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [route, setRoute] = useState<Route>(getCurrentRoute)
+  const [user, setUser] = useState<User | null>(null)
+  const [authChecked, setAuthChecked] = useState(false)
+  const { theme, toggle: toggleTheme } = useTheme()
 
   useEffect(() => {
-    fetch('/api/health')
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        return res.json() as Promise<HealthResponse>
-      })
-      .then(setHealth)
-      .catch((err: Error) => setError(err.message))
+    const onPopState = () => setRoute(getCurrentRoute())
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
   }, [])
 
-  return (
-    <div className="min-h-screen flex flex-col items-center justify-center px-6 py-16">
-      <div className="max-w-2xl w-full space-y-8 text-center">
-        <div className="inline-flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900/70 px-3.5 py-1 text-xs font-medium text-emerald-400">
-          <span className="h-2 w-2 rounded-full bg-emerald-400" />
-          Open Source Project Digest
-        </div>
+  useEffect(() => {
+    if (route === '/auth/callback') {
+      const params = new URLSearchParams(window.location.search)
+      const code = params.get('code')
+      window.history.replaceState({}, '', '/auth/callback')
+      if (!code) {
+        window.history.replaceState({}, '', '/')
+        setRoute('/')
+        return
+      }
+      api
+        .exchangeAuthCode(code)
+        .then(({ token }) => {
+          setToken(token)
+          window.history.replaceState({}, '', '/repos')
+          setRoute('/repos')
+        })
+        .catch(() => {
+          clearToken()
+          window.history.replaceState({}, '', '/')
+          setRoute('/')
+        })
+      return
+    }
 
-        <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-white">
-          Curated GitHub Digests, Zero Noise.
-        </h1>
+    const token = getToken()
+    if (!token) {
+      setUser(null)
+      setAuthChecked(true)
+      return
+    }
 
-        <p className="text-slate-400 text-lg leading-relaxed">
-          Follow public GitHub repositories and receive scheduled, AI-summarized digests of
-          releases, notable PRs, high-signal issues, and security advisories.
-        </p>
+    api
+      .me()
+      .then((u) => {
+        setUser(u)
+        if (route === '/') {
+          window.history.replaceState({}, '', '/repos')
+          setRoute('/repos')
+        }
+      })
+      .catch(() => {
+        if (!getToken()) {
+          setUser(null)
+          if (route === '/repos' || route === '/digests' || route === '/settings') {
+            window.history.replaceState({}, '', '/')
+            setRoute('/')
+          }
+        }
+      })
+      .finally(() => setAuthChecked(true))
+  }, [route])
 
-        <div className="flex flex-wrap items-center justify-center gap-4">
-          <a
-            href="/oauth2/authorization/github"
-            className="inline-flex items-center gap-2 rounded-lg bg-white px-5 py-2.5 text-sm font-semibold text-slate-950 shadow hover:bg-slate-200 transition"
-          >
-            Continue with GitHub
-          </a>
-        </div>
+  const navigate = (next: Route) => {
+    window.history.pushState({}, '', next)
+    setRoute(next)
+  }
 
-        <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 text-left text-xs text-slate-400">
-          <div className="font-semibold text-slate-300 mb-1">Backend Status</div>
-          {health ? (
-            <div className="text-emerald-400">
-              {health.service} is {health.status} ({health.timestamp})
-            </div>
-          ) : (
-            <div>
-              {error ? `Backend unreachable (${error})` : 'Checking /api/health...'}
-            </div>
-          )}
-        </div>
+  const handleLogout = () => {
+    clearToken()
+    setUser(null)
+    navigate('/')
+  }
+
+  if (route === '/auth/callback' || (!authChecked && getToken())) {
+    return (
+      <div className="bg-canvas min-h-screen flex flex-col items-center justify-center gap-3 px-6">
+        <SectionLabel accentDot>Authenticating</SectionLabel>
+        <p className="cb-display-sm text-[20px] text-ink">Signing you in with GitHub…</p>
       </div>
-    </div>
-  )
+    )
+  }
+
+  if (user && route === '/repos') {
+    return (
+      <ReposPage
+        user={user}
+        onLogout={handleLogout}
+        onNavigate={navigate}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+      />
+    )
+  }
+
+  if (user && route === '/digests') {
+    return (
+      <DigestsPage
+        user={user}
+        onLogout={handleLogout}
+        onNavigate={navigate}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+      />
+    )
+  }
+
+  if (user && route === '/settings') {
+    return (
+      <SettingsPage
+        user={user}
+        onLogout={handleLogout}
+        onNavigate={navigate}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+      />
+    )
+  }
+
+  return <LandingPage theme={theme} onToggleTheme={toggleTheme} />
 }
