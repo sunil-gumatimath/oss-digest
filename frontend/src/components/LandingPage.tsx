@@ -1,20 +1,14 @@
 import { useState } from 'react'
-import {
-  ArrowRightIcon,
-  ChevronDownIcon,
-  GitHubIcon,
-  LiquidNavbar,
-  PersonaSegment,
-  SectionLabel,
-  SiteFooter,
-} from './LiquidChrome'
+import { ArrowRightIcon, BenefitLineIcon, CategoryIcon, ChevronDownIcon, GitHubIcon } from './Icons'
+import { Footer, Navbar, PersonaSegment, SectionLabel } from './Layout'
 
-const SAMPLE_SIGNALS = [
+const SAMPLE_BRIEFINGS = [
   {
     monogram: 'NX',
     repo: 'vercel/next.js',
     category: 'Release',
-    title: 'Next.js 16.2: Turbopack persistent caching & partial prerendering',
+    title: 'Next.js 16.2: Turbopack persistent caching & partial prerendering stabilization',
+    detail: 'Reduces incremental cold rebuild latency across large monorepos and stabilizes PPR route segments.',
     metric: 'v16.2.0',
     status: 'RELEASE',
     statusTone: 'up' as const,
@@ -25,6 +19,7 @@ const SAMPLE_SIGNALS = [
     repo: 'spring-projects/spring-boot',
     category: 'Security',
     title: 'Spring Boot 3.4.3: Netty HTTP/2 codec memory patch & virtual thread metrics',
+    detail: 'Addresses bounded frame allocation under sustained multiplexed streams; recommended upgrade for production APIs.',
     metric: 'CVE-2026',
     status: 'ADVISORY',
     statusTone: 'down' as const,
@@ -35,9 +30,10 @@ const SAMPLE_SIGNALS = [
     repo: 'tailwindlabs/tailwindcss',
     category: 'Pull Request',
     title: '#15402: Zero-config CSS custom variant propagation across workspaces',
-    metric: '+42 PRs',
+    detail: 'Simplifies shared design-token libraries in multi-package builds without manual plugin registration.',
+    metric: 'PR #15402',
     status: 'MERGED',
-    statusTone: 'up' as const,
+    statusTone: 'info' as const,
     date: 'Dec 09',
   },
   {
@@ -45,9 +41,10 @@ const SAMPLE_SIGNALS = [
     repo: 'postgres/postgres',
     category: 'RFC Issue',
     title: 'RFC #8819: Async I/O ring buffer benchmarks on NVMe RAID arrays',
+    detail: 'Maintainer consensus forming around default io_uring queue depth limits for sequential scan workloads.',
     metric: '128 replies',
     status: 'HIGH SIGNAL',
-    statusTone: 'info' as const,
+    statusTone: 'deep' as const,
     date: 'Dec 07',
   },
   {
@@ -55,6 +52,7 @@ const SAMPLE_SIGNALS = [
     repo: 'vitejs/vite',
     category: 'Release',
     title: 'Vite 6.1: Environment API stabilization & faster cold module resolution',
+    detail: 'Unified client/SSR module graph hooks with fewer full-page reloads on CSS entry updates.',
     metric: 'v6.1.0',
     status: 'RELEASE',
     statusTone: 'up' as const,
@@ -65,6 +63,7 @@ const SAMPLE_SIGNALS = [
     repo: 'openssl/openssl',
     category: 'Security',
     title: 'OpenSSL 3.4.1: TLS session ticket rotation hardening advisory',
+    detail: 'Tightens key rotation bounds for long-lived TLS 1.3 edge proxies; zero breaking ABI changes.',
     metric: 'GHSA-9x2',
     status: 'ADVISORY',
     statusTone: 'down' as const,
@@ -99,19 +98,11 @@ const PERSONA_HERO: Record<
   },
 }
 
-type CategoryTile = {
-  id: string
-  label: string
-  icon: string
-  href: string
-  filter?: string
-}
-
-const CATEGORY_TILES: CategoryTile[] = [
-  { id: 'Release', label: 'Releases', icon: 'tag', href: '#signals', filter: 'Release' },
-  { id: 'Pull Request', label: 'Pull requests', icon: 'pr', href: '#signals', filter: 'Pull Request' },
-  { id: 'RFC Issue', label: 'Issues & RFCs', icon: 'issue', href: '#signals', filter: 'RFC Issue' },
-  { id: 'Security', label: 'Security CVEs', icon: 'shield', href: '#signals', filter: 'Security' },
+const CATEGORY_TILES = [
+  { id: 'Release', label: 'Releases', icon: 'tag', href: '#preview', filter: 'Release' },
+  { id: 'Pull Request', label: 'Pull requests', icon: 'pr', href: '#preview', filter: 'Pull Request' },
+  { id: 'RFC Issue', label: 'Issues & RFCs', icon: 'issue', href: '#preview', filter: 'RFC Issue' },
+  { id: 'Security', label: 'Security CVEs', icon: 'shield', href: '#preview', filter: 'Security' },
   { id: 'email', label: 'Email briefings', icon: 'mail', href: '#cadence' },
   { id: 'telegram', label: 'Telegram bot', icon: 'chat', href: '#cadence' },
   { id: 'stars', label: 'GitHub stars', icon: 'star', href: '#how-it-works' },
@@ -124,6 +115,7 @@ const DIGEST_PLANS = [
     eyebrow: 'Daily Coverage',
     title: 'Daily Briefing',
     featured: false,
+    stat: '24h',
     cadence: 'Delivered daily · Any hour (0–23)',
     summary: 'For fast-moving dependencies, active migrations, and security-sensitive stacks.',
     bullets: [
@@ -134,9 +126,10 @@ const DIGEST_PLANS = [
   },
   {
     id: 'weekly',
-    eyebrow: 'Recommended · Most Popular',
+    eyebrow: 'Most Popular',
     title: 'Weekly Monday Digest',
     featured: true,
+    stat: 'Weekly',
     cadence: 'Delivered Mondays · 90-second read',
     summary: 'Distill a full week of upstream movement into one calm, structured briefing.',
     bullets: [
@@ -150,6 +143,7 @@ const DIGEST_PLANS = [
     eyebrow: 'Focused Watch',
     title: 'Security & Release Watch',
     featured: false,
+    stat: 'Filtered',
     cadence: 'Custom topic & category filtering',
     summary: 'Keep noisy issue traffic quiet while surfacing tagged releases and critical fixes.',
     bullets: [
@@ -162,19 +156,19 @@ const DIGEST_PLANS = [
 
 const ARCHITECTURE_PILLARS = [
   {
-    step: '01',
+    icon: 'sync',
     title: 'Shared repository ingestion',
     description:
       'Public GitHub repositories are polled once and shared across all subscribers—eliminating redundant API calls and respecting rate limits.',
   },
   {
-    step: '02',
+    icon: 'filter',
     title: 'Automated noise suppression',
     description:
       'Dependabot bumps, CI formatting commits, and routine bot chatter are stripped out before summarization ever runs.',
   },
   {
-    step: '03',
+    icon: 'delivery',
     title: 'Scheduled dual-channel delivery',
     description:
       'Receive crisp daily or weekly briefings at your preferred hour and IANA timezone via Resend email or Telegram.',
@@ -192,73 +186,13 @@ const FAQ_ITEMS = [
   },
   {
     q: 'Can I receive digests via both Email and Telegram?',
-    a: 'Yes. In Settings you can configure a delivery email address (powered by Resend), link your Telegram account via a one-time /start verification token, or use both channels together.',
+    a: 'Yes. In Schedule & Channels you can configure a delivery email address (powered by Resend), link your Telegram account via a one-time /start verification token, or use both channels together.',
   },
   {
     q: 'Can I generate a digest on demand without waiting for my scheduled hour?',
     a: 'Yes. Inside the workspace you can trigger a manual repository sync on the Repositories page and generate a Daily or Weekly digest immediately from the Digests page.',
   },
 ]
-
-function CategoryIcon({ kind }: { kind: string }) {
-  const cls = 'size-8 text-primary'
-  switch (kind) {
-    case 'tag':
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className={cls} aria-hidden="true">
-          <path d="M20.59 13.41l-7.17 7.17a2 2 0 01-2.83 0L2 12V2h10l8.59 8.59a2 2 0 010 2.82z" strokeLinecap="round" strokeLinejoin="round" />
-          <circle cx="7" cy="7" r="1.5" fill="currentColor" />
-        </svg>
-      )
-    case 'pr':
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className={cls} aria-hidden="true">
-          <circle cx="18" cy="18" r="3" />
-          <circle cx="6" cy="6" r="3" />
-          <path d="M13 6h3a2 2 0 012 2v7M6 9v12" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      )
-    case 'issue':
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className={cls} aria-hidden="true">
-          <circle cx="12" cy="12" r="9" />
-          <circle cx="12" cy="12" r="1.5" fill="currentColor" />
-        </svg>
-      )
-    case 'shield':
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className={cls} aria-hidden="true">
-          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M9 12l2 2 4-4" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      )
-    case 'mail':
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className={cls} aria-hidden="true">
-          <rect x="3" y="5" width="18" height="14" rx="2" />
-          <path d="M3 7l9 6 9-6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      )
-    case 'chat':
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className={cls} aria-hidden="true">
-          <path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      )
-    case 'star':
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className={cls} aria-hidden="true">
-          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      )
-    default:
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className={cls} aria-hidden="true">
-          <path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      )
-  }
-}
 
 export function LandingPage({
   theme,
@@ -270,21 +204,25 @@ export function LandingPage({
   const [persona, setPersona] = useState<PersonaSegment>('personal')
   const [signalFilter, setSignalFilter] = useState<string>('ALL')
   const [quickRepo, setQuickRepo] = useState('')
+  const [rememberHint, setRememberHint] = useState(true)
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0)
 
   const heroCopy = PERSONA_HERO[persona]
 
-  const filteredSignals = SAMPLE_SIGNALS.filter((item) => {
+  const filteredSignals = SAMPLE_BRIEFINGS.filter((item) => {
     const byCategory = signalFilter === 'ALL' || item.category === signalFilter
     const q = quickRepo.trim().toLowerCase()
     const bySearch =
-      !q || item.repo.toLowerCase().includes(q) || item.title.toLowerCase().includes(q)
+      !q ||
+      item.repo.toLowerCase().includes(q) ||
+      item.title.toLowerCase().includes(q) ||
+      item.detail.toLowerCase().includes(q)
     return byCategory && bySearch
   })
 
   return (
     <div className="bg-canvas text-ink flex min-h-screen flex-1 flex-col">
-      <LiquidNavbar
+      <Navbar
         theme={theme}
         onToggleTheme={onToggleTheme}
         persona={persona}
@@ -292,24 +230,26 @@ export function LandingPage({
       />
 
       <main id="main-content" tabIndex={-1} className="flex-1">
-        {/* 1. Signature Full-Bleed Chase Blue Hero Band + White Sign-In Card */}
+        {/* 1. Signature Full-Bleed Chase Blue Hero Band + Compact Sign-In Card */}
         <section className="bg-primary text-white py-12 sm:py-16">
           <div className="ch-container">
             <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
-              <div className="lg:col-span-7 space-y-6">
+              <div className="lg:col-span-7 space-y-5">
                 <div className="ch-eyebrow text-white/90">{heroCopy.eyebrow}</div>
                 <h1 className="ch-display-xl text-white">{heroCopy.title}</h1>
                 <p className="max-w-xl text-[18px] leading-[1.5] text-white/95">
                   {heroCopy.subtitle}
                 </p>
 
-                <div className="flex flex-wrap items-center gap-3 pt-1">
+                <div className="flex flex-wrap items-center gap-5 pt-2">
                   <a href="/oauth2/authorization/github" className="ch-btn-open-green">
-                    <GitHubIcon className="size-4" />
                     <span>Open free account</span>
                   </a>
-                  <a href="#signals" className="ch-btn-on-blue-outline">
-                    <span>Explore sample feed</span>
+                  <a
+                    href="#preview"
+                    className="inline-flex items-center gap-1.5 text-[16px] font-semibold text-white underline-offset-4 hover:underline"
+                  >
+                    <span>Preview a briefing</span>
                     <ArrowRightIcon className="size-4" />
                   </a>
                 </div>
@@ -317,27 +257,37 @@ export function LandingPage({
                 <p className="text-[13px] text-white/85">{heroCopy.statNote}</p>
               </div>
 
-              {/* Chase-style Sign-In / Quick-Access White Card */}
-              <div className="lg:col-span-5">
-                <div className="ch-signin-card p-6 sm:p-8 space-y-5">
-                  <div className="space-y-1 border-b border-hairline-soft pb-4">
+              {/* Focused Chase Sign-In Card */}
+              <div className="lg:col-span-5 flex lg:justify-end">
+                <div className="ch-signin-card w-full max-w-[390px] p-6 space-y-5">
+                  <div className="space-y-1">
                     <h2 className="ch-heading-3 text-ink">Welcome</h2>
                     <p className="text-[14px] text-mute">
-                      Sign in with GitHub to manage your followed repositories and digest schedule.
+                      Manage your followed GitHub repositories and scheduled digests.
                     </p>
                   </div>
 
-                  <div className="space-y-3 pt-1">
+                  <label className="flex items-center gap-2.5 text-[14px] text-ink-true cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={rememberHint}
+                      onChange={(e) => setRememberHint(e.target.checked)}
+                      className="ch-checkbox"
+                    />
+                    <span>Keep session on this device</span>
+                  </label>
+
+                  <div className="space-y-3">
                     <a href="/oauth2/authorization/github" className="ch-btn-primary w-full">
                       <GitHubIcon className="size-4" />
                       <span>Sign in with GitHub</span>
                     </a>
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[14px]">
-                      <a href="#signals" className="text-link hover:underline">
-                        Preview sample feed ›
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[14px]">
+                      <a href="#cadence" className="text-link hover:underline">
+                        Compare plans ›
                       </a>
                       <a href="/oauth2/authorization/github" className="text-link hover:underline">
-                        Not enrolled? Start free ›
+                        Not enrolled? Sign up now ›
                       </a>
                     </div>
                   </div>
@@ -347,15 +297,15 @@ export function LandingPage({
           </div>
         </section>
 
-        {/* 2. Category Tiles Grid ("Choose what's right for your stack") */}
-        <section id="categories" className="bg-canvas py-14 border-b border-hairline-soft">
-          <div className="ch-container space-y-8">
-            <div className="text-center space-y-2">
+        {/* 2. Category Tiles Strip ("Choose what's right for your stack") */}
+        <section id="categories" className="bg-canvas py-12 border-b border-hairline-soft">
+          <div className="ch-container space-y-6">
+            <div className="text-center space-y-1.5">
               <SectionLabel>Signal Coverage</SectionLabel>
               <h2 className="ch-heading-2 text-ink">Choose what&apos;s right for your stack</h2>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
               {CATEGORY_TILES.map((tile) => {
                 const isSelected = tile.filter !== undefined && signalFilter === tile.filter
                 return (
@@ -365,14 +315,14 @@ export function LandingPage({
                     onClick={() => {
                       if (tile.filter) setSignalFilter(tile.filter)
                     }}
-                    className={`flex flex-col items-center justify-start gap-2.5 p-4 text-center transition-colors ${
+                    className={`flex flex-col items-center justify-start gap-2 p-4 text-center transition-colors ${
                       isSelected ? 'bg-primary-tint/20' : 'hover:bg-primary-tint/10'
                     }`}
                   >
                     <div className="flex size-12 items-center justify-center">
-                      <CategoryIcon kind={tile.icon} />
+                      <CategoryIcon kind={tile.icon} className="size-8 text-primary" />
                     </div>
-                    <span className="text-[14px] font-semibold text-primary leading-snug">
+                    <span className="text-[13px] font-semibold text-primary leading-snug">
                       {tile.label}
                     </span>
                   </a>
@@ -382,7 +332,7 @@ export function LandingPage({
           </div>
         </section>
 
-        {/* 3. Product Cards Row ("Choose your digest cadence") */}
+        {/* 3. Product Cards Row ("Three ways to keep your repositories in focus") */}
         <section id="cadence" className="bg-canvas py-16">
           <div className="ch-container space-y-10">
             <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
@@ -393,8 +343,8 @@ export function LandingPage({
                 </h2>
               </div>
               <p className="max-w-md text-[14px] text-mute">
-                Every account includes unlimited public repository subscriptions, bot filtering, and
-                both Email and Telegram delivery at no cost.
+                Every account includes unlimited public repository subscriptions, automated bot
+                filtering, and both Email and Telegram delivery at no cost.
               </p>
             </div>
 
@@ -407,14 +357,21 @@ export function LandingPage({
                   } p-6 flex flex-col justify-between gap-6`}
                 >
                   <div className="space-y-4">
-                    <div className="space-y-1.5">
+                    <div className="space-y-1">
                       <div className="ch-eyebrow text-mute">{plan.eyebrow}</div>
                       <h3 className="ch-heading-4 text-primary">{plan.title}</h3>
                     </div>
 
+                    <div className="border-y border-hairline-soft py-3">
+                      <div className="ch-display-lg ch-tabular text-ink">{plan.stat}</div>
+                      <div className="mt-1.5 text-[13px] font-semibold text-charcoal">
+                        {plan.cadence}
+                      </div>
+                    </div>
+
                     <p className="text-[14px] leading-relaxed text-slate">{plan.summary}</p>
 
-                    <ul className="space-y-2 border-t border-hairline-soft pt-4 text-[14px] text-ink">
+                    <ul className="space-y-2 text-[14px] text-ink">
                       {plan.bullets.map((bullet) => (
                         <li key={bullet} className="flex items-start gap-2">
                           <span className="font-bold text-open-green" aria-hidden="true">
@@ -426,16 +383,13 @@ export function LandingPage({
                     </ul>
                   </div>
 
-                  <div className="space-y-3 border-t border-hairline-soft pt-4">
-                    <div className="text-[13px] font-semibold text-charcoal">{plan.cadence}</div>
-                    <div className="flex flex-col gap-2 sm:flex-row">
-                      <a href="/oauth2/authorization/github" className="ch-btn-primary flex-1">
-                        Open now
-                      </a>
-                      <a href="#signals" className="ch-btn-secondary flex-1">
-                        View sample
-                      </a>
-                    </div>
+                  <div className="flex flex-col gap-2 border-t border-hairline-soft pt-4 sm:flex-row">
+                    <a href="/oauth2/authorization/github" className="ch-btn-open-green flex-1">
+                      Open now
+                    </a>
+                    <a href="#preview" className="ch-btn-secondary flex-1">
+                      View sample
+                    </a>
                   </div>
                 </article>
               ))}
@@ -443,23 +397,23 @@ export function LandingPage({
           </div>
         </section>
 
-        {/* 4. Rewards-Style Stats + Hairline Data Table ("Sample Live Signal Feed") */}
-        <section id="signals" className="bg-canvas py-16 border-y border-hairline">
+        {/* 4. Rewards-Style Stats Bar + Interactive Briefing Preview */}
+        <section id="preview" className="bg-canvas py-16 border-y border-hairline">
           <div className="ch-container space-y-10">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <div className="ch-card p-6 text-center">
+            <div className="ch-card grid grid-cols-1 divide-y divide-hairline sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+              <div className="p-6 text-center">
                 <div className="ch-display-lg ch-tabular text-primary">Zero</div>
                 <div className="mt-2 text-[14px] font-semibold text-ink">
                   Dependabot &amp; CI chore clutter
                 </div>
               </div>
-              <div className="ch-card p-6 text-center">
+              <div className="p-6 text-center">
                 <div className="ch-display-lg ch-tabular text-primary">2 Channels</div>
                 <div className="mt-2 text-[14px] font-semibold text-ink">
                   Resend Email &amp; Telegram Bot
                 </div>
               </div>
-              <div className="ch-card p-6 text-center">
+              <div className="p-6 text-center">
                 <div className="ch-display-lg ch-tabular text-primary">1 Shared Sync</div>
                 <div className="mt-2 text-[14px] font-semibold text-ink">
                   Rate-limit safe repository polling
@@ -467,129 +421,145 @@ export function LandingPage({
               </div>
             </div>
 
-            <div className="space-y-4">
-              <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+            <div className="space-y-5">
+              <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                 <div className="space-y-1.5">
-                  <SectionLabel accentDot>Signal Preview</SectionLabel>
-                  <h2 className="ch-heading-2 text-ink">Keep up with what matters</h2>
+                  <SectionLabel accentDot>Briefing Preview</SectionLabel>
+                  <h2 className="ch-heading-2 text-ink">What arrives in your Monday digest</h2>
                   <p className="text-[13px] text-mute">
-                    Sample data for illustration — live signals appear after GitHub OAuth.
+                    Illustrative weekly dispatch — live repository digests start immediately after
+                    GitHub sign-in.
                   </p>
                 </div>
 
-                {/* Chase Persona-style Underline Tabs for Category Filtering */}
-                <div className="flex flex-wrap items-center gap-1 border-b border-hairline" role="group" aria-label="Filter signal preview">
-                  {(['ALL', 'Release', 'Security', 'Pull Request', 'RFC Issue'] as const).map(
-                    (cat) => {
-                      const active = signalFilter === cat
-                      return (
-                        <button
-                          key={cat}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => setSignalFilter(cat)}
-                          className={`relative px-3 py-2 text-[14px] transition-colors cursor-pointer ${
-                            active
-                              ? 'font-semibold text-primary'
-                              : 'font-normal text-ink hover:text-primary'
-                          }`}
-                        >
-                          {cat === 'ALL' ? 'All signals' : cat}
-                          {active && (
-                            <span
-                              aria-hidden="true"
-                              className="absolute inset-x-0 bottom-0 h-[2px] bg-primary"
-                            />
-                          )}
-                        </button>
-                      )
-                    },
-                  )}
+                <div className="w-full space-y-1 lg:w-64">
+                  <label
+                    htmlFor="sample-feed-filter"
+                    className="block text-[12px] font-semibold text-ink-true"
+                  >
+                    Filter preview
+                  </label>
+                  <input
+                    id="sample-feed-filter"
+                    name="sample-feed-filter"
+                    type="search"
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={quickRepo}
+                    onChange={(e) => setQuickRepo(e.target.value)}
+                    placeholder="e.g. next.js, spring-boot"
+                    className="ch-input text-[14px]"
+                  />
                 </div>
               </div>
 
-              <div className="max-w-sm space-y-1">
-                <label
-                  htmlFor="sample-feed-filter"
-                  className="block text-[13px] font-semibold text-ink-true"
-                >
-                  Filter sample feed
-                </label>
-                <input
-                  id="sample-feed-filter"
-                  name="sample-feed-filter"
-                  type="search"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={quickRepo}
-                  onChange={(e) => setQuickRepo(e.target.value)}
-                  placeholder="e.g. next.js, spring-boot"
-                  className="ch-input text-[14px]"
-                />
+              {/* Chase Underline Filter Tabs */}
+              <div
+                className="flex flex-wrap items-center gap-1 border-b border-hairline"
+                role="group"
+                aria-label="Filter briefing preview"
+              >
+                {(['ALL', 'Release', 'Security', 'Pull Request', 'RFC Issue'] as const).map(
+                  (cat) => {
+                    const active = signalFilter === cat
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setSignalFilter(cat)}
+                        className={`relative px-3.5 py-2.5 text-[14px] transition-colors cursor-pointer ${
+                          active
+                            ? 'font-semibold text-primary'
+                            : 'font-normal text-ink hover:text-primary'
+                        }`}
+                      >
+                        {cat === 'ALL' ? 'All highlights' : cat}
+                        {active && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute inset-x-0 bottom-0 h-[2px] bg-primary"
+                          />
+                        )}
+                      </button>
+                    )
+                  },
+                )}
               </div>
 
-              <div className="ch-card overflow-x-auto">
-                <table className="w-full border-collapse text-left">
-                  <thead>
-                    <tr className="border-b border-hairline bg-surface">
-                      <th className="ch-eyebrow px-4 py-3 text-mute">Repository</th>
-                      <th className="ch-eyebrow px-4 py-3 text-mute">Category</th>
-                      <th className="ch-eyebrow px-4 py-3 text-mute">Highlight</th>
-                      <th className="ch-eyebrow px-4 py-3 text-right text-mute">Ref</th>
-                      <th className="ch-eyebrow px-4 py-3 text-right text-mute">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-hairline-soft text-[14px]">
-                    {filteredSignals.length === 0 ? (
-                      <tr>
-                        <td colSpan={5} className="px-4 py-8 text-center text-mute">
-                          No sample signals match &ldquo;{quickRepo}&rdquo;.{' '}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setQuickRepo('')
-                              setSignalFilter('ALL')
-                            }}
-                            className="font-semibold text-primary underline cursor-pointer"
-                          >
-                            Reset filter
-                          </button>
-                        </td>
-                      </tr>
-                    ) : (
-                      filteredSignals.map((item) => (
-                        <tr
+              {/* Briefing Statement Card */}
+              <div className="ch-card-elevated overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline bg-canvas px-5 py-3.5">
+                  <div className="flex items-center gap-2.5">
+                    <span className="ch-eyebrow text-primary">Weekly Briefing</span>
+                    <span className="text-[13px] text-mute">· Dec 03 – Dec 11</span>
+                  </div>
+                  <span className="ch-tabular text-[12px] font-semibold text-charcoal">
+                    {filteredSignals.length} highlight{filteredSignals.length === 1 ? '' : 's'}
+                  </span>
+                </div>
+
+                {filteredSignals.length === 0 ? (
+                  <div className="p-8 text-center text-[14px] text-mute">
+                    No sample highlights match &ldquo;{quickRepo}&rdquo;.{' '}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuickRepo('')
+                        setSignalFilter('ALL')
+                      }}
+                      className="font-semibold text-primary underline cursor-pointer"
+                    >
+                      Reset filter
+                    </button>
+                  </div>
+                ) : (
+                  <ul className="divide-y divide-hairline-soft">
+                    {filteredSignals.map((item) => {
+                      const toneClass =
+                        item.statusTone === 'down'
+                          ? 'text-alert'
+                          : item.statusTone === 'up'
+                            ? 'text-open-green'
+                            : item.statusTone === 'deep'
+                              ? 'text-primary-deep'
+                              : 'text-secondary'
+                      return (
+                        <li
                           key={item.repo}
-                          className="transition-colors hover:bg-primary-tint/10"
+                          className="flex flex-col gap-3 p-5 transition-colors hover:bg-primary-tint/10 sm:flex-row sm:items-start sm:justify-between"
                         >
-                          <td className="px-4 py-3.5 font-semibold text-primary whitespace-nowrap">
-                            {item.repo}
-                          </td>
-                          <td className="px-4 py-3.5 text-charcoal whitespace-nowrap">
-                            {item.category}
-                          </td>
-                          <td className="px-4 py-3.5 text-ink">{item.title}</td>
-                          <td className="px-4 py-3.5 text-right ch-tabular text-charcoal whitespace-nowrap">
-                            {item.metric}
-                          </td>
-                          <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                            <span
-                              className={`ch-eyebrow ${
-                                item.statusTone === 'down'
-                                  ? 'text-alert'
-                                  : item.statusTone === 'up'
-                                    ? 'text-open-green'
-                                    : 'text-secondary'
-                              }`}
-                            >
-                              {item.status}
+                          <div className="flex min-w-0 items-start gap-3.5">
+                            <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-white">
+                              {item.monogram}
+                            </div>
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-[14px] font-semibold text-primary">
+                                  {item.repo}
+                                </span>
+                                <span className={`ch-eyebrow ${toneClass}`}>{item.status}</span>
+                              </div>
+                              <p className="text-[15px] font-semibold text-ink leading-snug">
+                                {item.title}
+                              </p>
+                              <p className="text-[13px] text-slate leading-relaxed">
+                                {item.detail}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-3 pl-12 sm:flex-col sm:items-end sm:gap-1 sm:pl-0">
+                            <span className="ch-tabular rounded-[4px] border border-hairline px-2 py-0.5 text-[12px] font-semibold text-charcoal">
+                              {item.metric}
                             </span>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
+                            <time className="ch-tabular text-[12px] text-mute">{item.date}</time>
+                          </div>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
               </div>
             </div>
           </div>
@@ -627,10 +597,8 @@ export function LandingPage({
 
             <div className="grid grid-cols-1 gap-8 md:grid-cols-3">
               {ARCHITECTURE_PILLARS.map((pillar) => (
-                <div key={pillar.step} className="space-y-3">
-                  <div className="flex size-12 items-center justify-center rounded-full border border-primary text-[16px] font-bold text-primary ch-tabular">
-                    {pillar.step}
-                  </div>
+                <div key={pillar.title} className="space-y-3">
+                  <BenefitLineIcon kind={pillar.icon} />
                   <h3 className="ch-heading-4 text-ink">{pillar.title}</h3>
                   <p className="text-[14px] leading-relaxed text-slate">{pillar.description}</p>
                 </div>
@@ -656,7 +624,7 @@ export function LandingPage({
                       type="button"
                       aria-expanded={isOpen}
                       onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
-                      className="flex w-full items-center justify-between gap-4 py-4 px-2 text-left text-[16px] font-semibold text-primary hover:bg-primary-tint/10 transition-colors cursor-pointer"
+                      className="flex w-full items-center justify-between gap-4 px-2 py-4 text-left text-[16px] font-semibold text-primary transition-colors hover:bg-primary-tint/10 cursor-pointer"
                     >
                       <span>{item.q}</span>
                       <ChevronDownIcon
@@ -678,7 +646,7 @@ export function LandingPage({
         </section>
       </main>
 
-      <SiteFooter />
+      <Footer />
     </div>
   )
 }

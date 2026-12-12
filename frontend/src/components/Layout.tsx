@@ -1,5 +1,6 @@
 import { ReactNode, useEffect, useState } from 'react'
 import { User } from '../api'
+import { ChevronDownIcon, GitHubIcon } from './Icons'
 
 export type Route = '/' | '/repos' | '/digests' | '/settings' | '/auth/callback'
 export type PersonaSegment = 'personal' | 'teams' | 'maintainers'
@@ -33,46 +34,31 @@ export function useTheme() {
   return { theme, toggle }
 }
 
-export function GitHubIcon({ className = 'size-4' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-      <path
-        fillRule="evenodd"
-        clipRule="evenodd"
-        d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"
-      />
-    </svg>
-  )
+export function formatDate(value: string): string {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime())
+    ? 'Unknown date'
+    : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(date)
 }
 
-export function ArrowRightIcon({ className = 'size-4' }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-      className={className}
-      aria-hidden="true"
-    >
-      <path d="M3 8h10M9 4l4 4-4 4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
+export function formatDateTime(value: string): string {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime())
+    ? 'Unknown date'
+    : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
 }
 
-export function ChevronDownIcon({ className = 'size-4' }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-      className={className}
-      aria-hidden="true"
-    >
-      <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
+export function formatTime(value: string): string {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime())
+    ? 'Unknown time'
+    : new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(date)
+}
+
+export function repoMonogram(fullName: string): string {
+  const parts = fullName.split('/')
+  const name = parts[1] || parts[0] || 'OS'
+  return name.slice(0, 2).toUpperCase()
 }
 
 export function ThemeToggleButton({
@@ -88,7 +74,7 @@ export function ThemeToggleButton({
       onClick={onToggle}
       aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
       title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-      className="inline-flex h-9 items-center gap-1.5 rounded-[4px] border border-hairline bg-canvas px-2.5 text-[12px] font-semibold text-charcoal transition-colors hover:text-primary cursor-pointer"
+      className="inline-flex h-8 items-center gap-1.5 rounded-[4px] border border-hairline bg-canvas px-2.5 text-[12px] font-semibold text-charcoal transition-colors hover:text-primary cursor-pointer"
     >
       {theme === 'dark' ? (
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-3.5" aria-hidden="true">
@@ -117,26 +103,47 @@ export function SectionLabel({
 }) {
   return (
     <span className="ch-eyebrow inline-flex items-center gap-2 text-primary">
-      {accentDot && (
-        <span aria-hidden="true" className="inline-block size-1.5 bg-primary" />
-      )}
+      {accentDot && <span aria-hidden="true" className="inline-block size-1.5 bg-primary" />}
       <span>{children}</span>
     </span>
+  )
+}
+
+export function NoticeBanner({ message }: { message: string }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="ch-card border-l-4 border-l-open-green px-4 py-3 text-[14px] font-semibold text-ink"
+    >
+      {message}
+    </div>
+  )
+}
+
+export function ErrorBanner({ message }: { message: string }) {
+  return (
+    <div
+      role="alert"
+      aria-live="polite"
+      className="ch-card border-l-4 border-l-alert break-words px-4 py-3 text-[14px] font-semibold text-alert"
+    >
+      {message}
+    </div>
   )
 }
 
 const WORKSPACE_TABS = [
   ['/repos', 'Repositories'],
   ['/digests', 'Digests'],
-  ['/settings', 'Settings'],
+  ['/settings', 'Schedule & Channels'],
 ] as const
 
 const LANDING_LINKS = [
   ['#categories', 'Coverage'],
   ['#cadence', 'Digest Plans'],
-  ['#signals', 'Live Feed'],
+  ['#preview', 'Briefing Preview'],
   ['#how-it-works', 'How It Works'],
-  ['#faq', 'FAQ'],
 ] as const
 
 const PERSONA_TABS: { id: PersonaSegment; label: string }[] = [
@@ -145,7 +152,7 @@ const PERSONA_TABS: { id: PersonaSegment; label: string }[] = [
   { id: 'maintainers', label: 'Maintainers' },
 ]
 
-export function LiquidNavbar({
+export function Navbar({
   user,
   activeRoute,
   onNavigate,
@@ -173,16 +180,12 @@ export function LiquidNavbar({
       </a>
 
       <header className="sticky top-0 z-50 border-b border-hairline bg-canvas text-ink">
-        {/* Top Persona & Utility Strip */}
-        <div className="border-b border-hairline-soft bg-canvas">
-          <div className="ch-container flex min-h-9 items-center justify-between gap-4 text-[13px]">
-            <div className="flex items-center gap-1 overflow-x-auto" role="group" aria-label="Audience segments">
-              {user ? (
-                <span className="py-1.5 text-[12px] font-semibold text-mute">
-                  OSS Digest Workspace · Authenticated via GitHub
-                </span>
-              ) : (
-                PERSONA_TABS.map((tab) => {
+        {/* Top Persona & Utility Strip (Public landing only) */}
+        {!user && (
+          <div className="border-b border-hairline-soft bg-canvas">
+            <div className="ch-container flex min-h-9 items-center justify-between gap-4 text-[13px]">
+              <div className="flex items-center gap-1 overflow-x-auto" role="group" aria-label="Audience segments">
+                {PERSONA_TABS.map((tab) => {
                   const isSelected = persona === tab.id
                   return (
                     <button
@@ -205,12 +208,10 @@ export function LiquidNavbar({
                       )}
                     </button>
                   )
-                })
-              )}
-            </div>
+                })}
+              </div>
 
-            <div className="flex shrink-0 items-center gap-4">
-              {!user && (
+              <div className="flex shrink-0 items-center gap-4">
                 <div className="hidden items-center gap-4 text-[12px] text-charcoal lg:flex">
                   <a href="#how-it-works" className="hover:text-primary">
                     Architecture
@@ -219,13 +220,13 @@ export function LiquidNavbar({
                     Help &amp; FAQ
                   </a>
                 </div>
-              )}
-              <ThemeToggleButton theme={theme} onToggle={onToggleTheme} />
+                <ThemeToggleButton theme={theme} onToggle={onToggleTheme} />
+              </div>
             </div>
           </div>
-        </div>
+        )}
 
-        {/* Main Chase Nav Bar (56px height) */}
+        {/* Main 56px Chase Nav Bar */}
         <div className="ch-container flex h-14 items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-8">
             <a
@@ -245,7 +246,7 @@ export function LiquidNavbar({
             </a>
 
             {user && onNavigate ? (
-              <nav aria-label="Primary navigation" className="hidden h-14 items-center gap-1 md:flex">
+              <nav aria-label="Primary workspace navigation" className="hidden h-14 items-center gap-1 md:flex">
                 {WORKSPACE_TABS.map(([routePath, label]) => {
                   const isActive = activeRoute === routePath
                   return (
@@ -292,10 +293,15 @@ export function LiquidNavbar({
           <div className="flex shrink-0 items-center gap-2.5">
             {user ? (
               <>
-                <span className="hidden max-w-44 truncate border border-hairline bg-canvas px-3 py-1 text-[13px] font-semibold text-ink sm:inline-flex rounded-[4px]">
+                <ThemeToggleButton theme={theme} onToggle={onToggleTheme} />
+                <span className="hidden max-w-44 truncate rounded-[4px] border border-hairline bg-canvas px-3 py-1 text-[13px] font-semibold text-ink sm:inline-flex">
                   @{user.username}
                 </span>
-                <button type="button" onClick={onLogout} className="ch-btn-secondary !min-h-9 !px-3.5 !text-[14px]">
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  className="ch-btn-secondary !min-h-9 !px-3.5 !text-[14px]"
+                >
                   Sign out
                 </button>
               </>
@@ -303,16 +309,10 @@ export function LiquidNavbar({
               <>
                 <a
                   href="/oauth2/authorization/github"
-                  className="ch-btn-primary !min-h-9 !px-4 !text-[14px] hidden sm:inline-flex"
+                  className="ch-btn-primary !min-h-9 !px-4 !text-[14px]"
                 >
-                  Sign in
-                </a>
-                <a
-                  href="/oauth2/authorization/github"
-                  className="ch-btn-open-green !min-h-9 !px-3 sm:!px-4 !text-[14px]"
-                >
-                  <span className="hidden sm:inline">Open free account</span>
-                  <span className="sm:hidden">Open account</span>
+                  <GitHubIcon className="size-4" />
+                  <span>Sign in</span>
                 </a>
                 <button
                   type="button"
@@ -342,9 +342,9 @@ export function LiquidNavbar({
           </div>
         </div>
 
-        {/* Workspace mobile nav */}
+        {/* Workspace mobile tabs */}
         {user && onNavigate && (
-          <nav aria-label="Workspace navigation" className="border-t border-hairline-soft bg-canvas md:hidden">
+          <nav aria-label="Workspace mobile navigation" className="border-t border-hairline-soft bg-canvas md:hidden">
             <div className="ch-container flex items-center justify-between gap-2">
               {WORKSPACE_TABS.map(([routePath, label]) => {
                 const isActive = activeRoute === routePath
@@ -357,7 +357,7 @@ export function LiquidNavbar({
                       event.preventDefault()
                       onNavigate(routePath)
                     }}
-                    className={`relative flex min-h-11 flex-1 items-center justify-center text-center text-[14px] transition-colors ${
+                    className={`relative flex min-h-11 flex-1 items-center justify-center text-center text-[13px] transition-colors ${
                       isActive ? 'font-semibold text-primary' : 'text-ink hover:text-primary'
                     }`}
                   >
@@ -391,10 +391,17 @@ export function LiquidNavbar({
                 </a>
               ))}
               <a
-                href="/oauth2/authorization/github"
-                className="min-h-11 py-3 text-[15px] font-semibold text-ink"
+                href="#faq"
+                onClick={() => setMobileMenuOpen(false)}
+                className="min-h-11 py-3 text-[15px] font-semibold text-primary"
               >
-                Sign in with GitHub
+                Help &amp; FAQ
+              </a>
+              <a
+                href="/oauth2/authorization/github"
+                className="min-h-11 py-3 text-[15px] font-semibold text-open-green"
+              >
+                Open free account
               </a>
             </nav>
           </div>
@@ -404,7 +411,68 @@ export function LiquidNavbar({
   )
 }
 
-export function SiteFooter({
+export function WorkspaceFrame({
+  user,
+  activeRoute,
+  onNavigate,
+  onLogout,
+  theme,
+  onToggleTheme,
+  eyebrow,
+  title,
+  subtitle,
+  headerActions,
+  children,
+}: {
+  user: User
+  activeRoute: Route
+  onNavigate: (route: Route) => void
+  onLogout: () => void
+  theme: 'light' | 'dark'
+  onToggleTheme: () => void
+  eyebrow: string
+  title: string
+  subtitle: string
+  headerActions?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <div className="bg-canvas text-ink flex min-h-screen flex-1 flex-col">
+      <Navbar
+        user={user}
+        activeRoute={activeRoute}
+        onNavigate={onNavigate}
+        onLogout={onLogout}
+        theme={theme}
+        onToggleTheme={onToggleTheme}
+      />
+
+      <main id="main-content" tabIndex={-1} className="flex-1 bg-canvas">
+        {/* Compact Full-Bleed Chase Blue Account Header Strip */}
+        <section className="bg-primary text-white py-6 sm:py-7">
+          <div className="ch-container flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+            <div className="space-y-1">
+              <div className="ch-eyebrow text-white/90">{eyebrow}</div>
+              <h1 className="ch-heading-1 text-white sm:text-[32px]">{title}</h1>
+              <p className="max-w-2xl text-[14px] leading-relaxed text-white/90">{subtitle}</p>
+            </div>
+            {headerActions && (
+              <div className="flex flex-wrap items-center gap-2.5 self-start md:self-end">
+                {headerActions}
+              </div>
+            )}
+          </div>
+        </section>
+
+        <div className="ch-container py-6 sm:py-8">{children}</div>
+      </main>
+
+      <Footer user={user} onNavigate={onNavigate} />
+    </div>
+  )
+}
+
+export function Footer({
   user,
   onNavigate,
 }: {
@@ -418,10 +486,10 @@ export function SiteFooter({
       id: 'signals',
       title: 'Signal Categories',
       links: [
-        { label: 'Tagged Releases & Semver', href: user ? '/repos' : '#signals', route: '/repos' as Route },
-        { label: 'High-Impact Pull Requests', href: user ? '/repos' : '#signals', route: '/repos' as Route },
-        { label: 'RFCs & Maintainer Issues', href: user ? '/repos' : '#signals', route: '/repos' as Route },
-        { label: 'GHSA & CVE Advisories', href: user ? '/repos' : '#signals', route: '/repos' as Route },
+        { label: 'Tagged Releases & Semver', href: user ? '/repos' : '#preview', route: '/repos' as Route },
+        { label: 'High-Impact Pull Requests', href: user ? '/repos' : '#preview', route: '/repos' as Route },
+        { label: 'RFCs & Maintainer Issues', href: user ? '/repos' : '#preview', route: '/repos' as Route },
+        { label: 'GHSA & CVE Advisories', href: user ? '/repos' : '#preview', route: '/repos' as Route },
       ],
     },
     {
@@ -448,7 +516,7 @@ export function SiteFooter({
 
   return (
     <footer className="border-t border-hairline bg-canvas text-ink">
-      {/* Disclosure Block */}
+      {/* Regulator-style Disclosure Block */}
       <div className="ch-disclosure-block">
         <div className="ch-container space-y-2 ch-disclosure">
           <p className="font-bold text-ink-true uppercase tracking-wide">
@@ -470,24 +538,24 @@ export function SiteFooter({
         </div>
       </div>
 
-      {/* Multi-column Chase Footer Band (accordions on mobile < md, 2-col tablet, 4-col desktop) */}
+      {/* Multi-column Chase Footer Band */}
       <div className="ch-container py-10 md:py-14">
         <div className="grid grid-cols-1 gap-0 md:grid-cols-2 md:gap-8 lg:grid-cols-4">
           {columns.map((col) => {
             const isOpen = openColumn === col.id
             return (
-              <div key={col.id} className="border-b border-hairline md:border-none py-3 md:py-0 space-y-3">
+              <div key={col.id} className="border-b border-hairline py-3 space-y-3 md:border-none md:py-0">
                 <button
                   type="button"
                   aria-expanded={isOpen}
                   onClick={() => setOpenColumn(isOpen ? null : col.id)}
-                  className="flex w-full items-center justify-between text-left ch-heading-5 text-ink md:hidden cursor-pointer"
+                  className="ch-heading-5 flex w-full items-center justify-between text-left text-ink md:hidden cursor-pointer"
                 >
                   <span>{col.title}</span>
                   <ChevronDownIcon className={`size-4 text-primary transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                 </button>
-                <h3 className="hidden md:block ch-heading-5 text-ink">{col.title}</h3>
-                <ul className={`${isOpen ? 'block' : 'hidden'} md:block space-y-2 text-[14px]`}>
+                <h3 className="ch-heading-5 hidden text-ink md:block">{col.title}</h3>
+                <ul className={`${isOpen ? 'block' : 'hidden'} space-y-2 text-[14px] md:block`}>
                   {col.links.map((item) => (
                     <li key={item.label}>
                       <a
@@ -509,11 +577,9 @@ export function SiteFooter({
             )
           })}
 
-          <div className="pt-6 md:pt-0 space-y-3">
+          <div className="pt-6 space-y-3 md:pt-0">
             <h3 className="ch-heading-5 text-ink">Trust &amp; Architecture</h3>
-            <div className="ch-fdic-badge">
-              Open Source · Read-Only OAuth
-            </div>
+            <div className="ch-fdic-badge">Open Source · Read-Only OAuth</div>
             <p className="ch-disclosure text-mute">
               Shared repository polling eliminates duplicate API traffic across subscribers and
               automatically backs off under GitHub rate limits.
@@ -522,16 +588,16 @@ export function SiteFooter({
         </div>
       </div>
 
-      {/* Navy Disclaimer Bottom Band */}
+      {/* Navy Bottom Disclaimer Band */}
       <div className="bg-navy text-white">
         <div className="ch-container flex flex-col items-start justify-between gap-3 py-5 text-[12px] sm:flex-row sm:items-center">
           <div className="flex items-center gap-2.5">
             <img src="/logo.svg" alt="" className="size-5" width="20" height="20" />
             <span className="font-semibold tracking-wide">OSS DIGEST</span>
-            <span className="text-white/75">· Calm, institutional signal for open source teams</span>
+            <span className="text-white/75">· Structured release intelligence for open source teams</span>
           </div>
           <div className="text-white/80">
-            Built for GitHub release intelligence · Open source repository digests
+            Public GitHub repositories · Email &amp; Telegram delivery
           </div>
         </div>
       </div>

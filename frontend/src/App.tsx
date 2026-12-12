@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { api, clearToken, getToken, setToken, User } from './api'
 import { LandingPage } from './components/LandingPage'
-import { Route, SectionLabel, useTheme } from './components/LiquidChrome'
-import { DigestsPage, ReposPage, SettingsPage } from './components/WorkspacePages'
+import { Route, SectionLabel, useTheme } from './components/Layout'
+import { DigestsPage } from './components/DigestsPage'
+import { ReposPage } from './components/ReposPage'
+import { SettingsPage } from './components/SettingsPage'
 
 function getCurrentRoute(): Route {
   const path = window.location.pathname

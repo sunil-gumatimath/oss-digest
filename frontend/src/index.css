@@ -491,6 +491,28 @@
   box-shadow: var(--shadow-card);
 }
 
+.ch-empty-state {
+  background-color: var(--canvas);
+  border: 1px solid var(--hairline);
+  border-radius: var(--rounded-lg);
+  padding: 32px;
+}
+
+.ch-modal {
+  background-color: var(--surface);
+  color: var(--ink);
+  border-radius: var(--rounded-lg);
+  box-shadow: var(--shadow-modal);
+}
+
+.ch-checkbox {
+  width: 16px;
+  height: 16px;
+  border-radius: 0;
+  accent-color: var(--ink-true);
+  cursor: pointer;
+}
+
 /* Disclosure Block & FDIC-style Badge */
 .ch-disclosure-block {
   background-color: var(--canvas);
