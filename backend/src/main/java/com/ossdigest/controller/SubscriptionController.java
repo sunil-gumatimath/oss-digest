@@ -41,7 +41,7 @@ public class SubscriptionController {
 
     @GetMapping
     public List<SubscriptionResponse> list(Authentication authentication) {
-        Long userId = (Long) authentication.getPrincipal();
+        Long userId = requireUserId(authentication);
         return subscriptionRepository.findByUserIdOrderByCreatedAtDesc(userId)
                 .stream()
                 .map(SubscriptionResponse::from)
@@ -55,7 +55,7 @@ public class SubscriptionController {
             Authentication authentication,
             @Valid @RequestBody CreateSubscriptionRequest request
     ) {
-        Long userId = (Long) authentication.getPrincipal();
+        Long userId = requireUserId(authentication);
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
 
@@ -99,7 +99,7 @@ public class SubscriptionController {
             @PathVariable Long id,
             @RequestBody UpdateSubscriptionRequest request
     ) {
-        Long userId = (Long) authentication.getPrincipal();
+        Long userId = requireUserId(authentication);
         Subscription sub = subscriptionRepository.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Subscription not found"));
 
@@ -121,10 +121,17 @@ public class SubscriptionController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Transactional
     public void delete(Authentication authentication, @PathVariable Long id) {
-        Long userId = (Long) authentication.getPrincipal();
+        Long userId = requireUserId(authentication);
         Subscription sub = subscriptionRepository.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Subscription not found"));
         subscriptionRepository.delete(sub);
+    }
+
+    private Long requireUserId(Authentication authentication) {
+        if (authentication == null || !(authentication.getPrincipal() instanceof Long userId)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
+        }
+        return userId;
     }
 
     public record CreateSubscriptionRequest(@NotBlank String repo) {

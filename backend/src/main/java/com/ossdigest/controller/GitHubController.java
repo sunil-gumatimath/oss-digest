@@ -26,7 +26,9 @@ public class GitHubController {
 
     @GetMapping("/stars")
     public List<GitHubClient.StarredRepo> stars(Authentication authentication) {
-        Long userId = (Long) authentication.getPrincipal();
+        if (authentication == null || !(authentication.getPrincipal() instanceof Long userId)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
+        }
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
         return gitHubClient.getStarredRepos(user.getGithubAccessToken());

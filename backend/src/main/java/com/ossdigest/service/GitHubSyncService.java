@@ -8,18 +8,21 @@ import com.ossdigest.repository.RepoEventRepository;
 import com.ossdigest.repository.RepositoryRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 @Service
 public class GitHubSyncService {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubSyncService.class);
-    private static final int RATE_LIMIT_BACKOFF_THRESHOLD = 100;
+    private static final int MIN_RATE_LIMIT_RESERVE = 5;
     private static final int ISSUE_COMMENT_THRESHOLD = 5;
     private static final int ISSUE_REACTION_THRESHOLD = 5;
 
@@ -27,147 +30,190 @@ public class GitHubSyncService {
     private final RepoEventRepository repoEventRepository;
     private final GitHubSyncClient syncClient;
     private final ObjectMapper objectMapper;
+    private final TransactionTemplate transactionTemplate;
     private final AtomicReference<Instant> backoffUntil = new AtomicReference<>(Instant.EPOCH);
+    private final AtomicBoolean syncInProgress = new AtomicBoolean(false);
 
     public GitHubSyncService(
             RepositoryRepository repositoryRepository,
             RepoEventRepository repoEventRepository,
             GitHubSyncClient syncClient,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            TransactionTemplate transactionTemplate
     ) {
         this.repositoryRepository = repositoryRepository;
         this.repoEventRepository = repoEventRepository;
         this.syncClient = syncClient;
         this.objectMapper = objectMapper;
+        this.transactionTemplate = transactionTemplate;
     }
 
     public SyncSummary syncAllRepositories() {
-        Instant now = Instant.now();
-        Instant until = backoffUntil.get();
-        if (now.isBefore(until)) {
-            log.warn("Skipping GitHub sync due to rate-limit backoff until {}", until);
-            return new SyncSummary(0, 0, true);
+        if (!syncInProgress.compareAndSet(false, true)) {
+            log.info("Skipping GitHub sync because another sync run is already in progress");
+            return new SyncSummary(0, 0, isBackedOff());
         }
-
-        List<Repository> repos = repositoryRepository.findAll();
-        int processed = 0;
-        int created = 0;
-        boolean rateLimited = false;
-
-        for (Repository repo : repos) {
-            if (Instant.now().isBefore(backoffUntil.get())) {
-                rateLimited = true;
-                break;
+        try {
+            Instant now = Instant.now();
+            Instant until = backoffUntil.get();
+            if (now.isBefore(until)) {
+                log.warn("Skipping GitHub sync due to rate-limit backoff until {}", until);
+                return new SyncSummary(0, 0, true);
             }
-            created += syncRepository(repo);
-            processed++;
-        }
 
-        return new SyncSummary(processed, created, rateLimited);
+            List<Repository> repos = repositoryRepository.findDistinctSubscribedRepositories();
+            int processed = 0;
+            int created = 0;
+            boolean rateLimited = false;
+
+            for (Repository repo : repos) {
+                if (isBackedOff()) {
+                    rateLimited = true;
+                    break;
+                }
+                try {
+                    created += syncRepository(repo);
+                    processed++;
+                } catch (Exception e) {
+                    log.warn("Sync failed for repository {}: {}", repo.getFullName(), e.getMessage());
+                }
+                if (isBackedOff()) {
+                    rateLimited = true;
+                }
+            }
+
+            return new SyncSummary(processed, created, rateLimited);
+        } finally {
+            syncInProgress.set(false);
+        }
     }
 
-    @Transactional
     public int syncRepository(Repository repo) {
-        int created = 0;
         String owner = repo.getOwner();
         String name = repo.getName();
 
         var releasesRes = syncClient.fetchReleases(owner, name, repo.getEtagReleases());
         checkRateLimit(releasesRes);
-        if (!releasesRes.notModified()) {
-            repo.setEtagReleases(releasesRes.eTag());
-            for (var release : releasesRes.items()) {
-                if (release.draft()) continue;
-                String extId = String.valueOf(release.id());
-                if (saveIfNew(repo, RepoEvent.EventType.RELEASE, extId,
-                        nonBlank(release.name(), release.tagName()),
-                        release.body(),
-                        release.htmlUrl(),
-                        List.of(release.prerelease() ? "prerelease" : "release"),
-                        release.publishedAt() != null ? release.publishedAt() : release.createdAt())) {
-                    created++;
-                }
-            }
-        }
-
         if (isBackedOff()) {
-            repo.setLastSyncedAt(Instant.now());
-            repositoryRepository.save(repo);
-            return created;
+            return persistRepoSync(repo, releasesRes, null, null, null, false);
         }
 
         var prsRes = syncClient.fetchClosedPullRequests(owner, name, repo.getEtagPrs());
         checkRateLimit(prsRes);
-        if (!prsRes.notModified()) {
-            repo.setEtagPrs(prsRes.eTag());
-            for (var pr : prsRes.items()) {
-                if (pr.mergedAt() == null) continue;
-                String extId = String.valueOf(pr.id());
-                List<String> labels = pr.labels() == null ? List.of() : pr.labels().stream().map(GitHubSyncClient.Label::name).toList();
-                if (saveIfNew(repo, RepoEvent.EventType.PR, extId,
-                        "#" + pr.number() + " " + pr.title(),
-                        pr.body(),
-                        pr.htmlUrl(),
-                        labels,
-                        pr.mergedAt())) {
-                    created++;
-                }
-            }
-        }
-
         if (isBackedOff()) {
-            repo.setLastSyncedAt(Instant.now());
-            repositoryRepository.save(repo);
-            return created;
+            return persistRepoSync(repo, releasesRes, prsRes, null, null, false);
         }
 
         var issuesRes = syncClient.fetchOpenIssues(owner, name, repo.getEtagIssues());
         checkRateLimit(issuesRes);
-        if (!issuesRes.notModified()) {
-            repo.setEtagIssues(issuesRes.eTag());
-            for (var issue : issuesRes.items()) {
-                if (issue.pullRequest() != null) continue;
-                int reactions = issue.reactions() != null ? issue.reactions().totalCount() : 0;
-                if (issue.comments() < ISSUE_COMMENT_THRESHOLD && reactions < ISSUE_REACTION_THRESHOLD) {
-                    continue;
-                }
-                String extId = String.valueOf(issue.id());
-                List<String> labels = issue.labels() == null ? List.of() : issue.labels().stream().map(GitHubSyncClient.Label::name).toList();
-                Instant published = issue.updatedAt() != null ? issue.updatedAt() : issue.createdAt();
-                if (saveIfNew(repo, RepoEvent.EventType.ISSUE, extId,
-                        "#" + issue.number() + " " + issue.title(),
-                        issue.body(),
-                        issue.htmlUrl(),
-                        labels,
-                        published)) {
-                    created++;
-                }
-            }
+        if (isBackedOff()) {
+            return persistRepoSync(repo, releasesRes, prsRes, issuesRes, null, false);
         }
 
-        if (!isBackedOff()) {
-            var secRes = syncClient.fetchSecurityAdvisories(owner, name, repo.getEtagSecurity());
-            checkRateLimit(secRes);
-            if (!secRes.notModified()) {
+        var secRes = syncClient.fetchSecurityAdvisories(owner, name, repo.getEtagSecurity());
+        checkRateLimit(secRes);
+
+        boolean allSucceeded = releasesRes.success() && prsRes.success() && issuesRes.success() && secRes.success() && !isBackedOff();
+        return persistRepoSync(repo, releasesRes, prsRes, issuesRes, secRes, allSucceeded);
+    }
+
+    private int persistRepoSync(
+            Repository repo,
+            GitHubSyncClient.FetchResult<GitHubSyncClient.GitHubRelease> releasesRes,
+            GitHubSyncClient.FetchResult<GitHubSyncClient.GitHubPullRequest> prsRes,
+            GitHubSyncClient.FetchResult<GitHubSyncClient.GitHubIssue> issuesRes,
+            GitHubSyncClient.FetchResult<GitHubSyncClient.GitHubSecurityAdvisory> secRes,
+            boolean markSynced
+    ) {
+        Integer result = transactionTemplate.execute(status -> {
+            int created = 0;
+
+            if (releasesRes != null && releasesRes.success() && !releasesRes.notModified()) {
+                repo.setEtagReleases(releasesRes.eTag());
+                for (var release : releasesRes.items()) {
+                    if (release.draft()) continue;
+                    String extId = String.valueOf(release.id());
+                    if (saveIfNew(repo, RepoEvent.EventType.RELEASE, extId,
+                            nonBlank(release.name(), release.tagName()),
+                            release.body(),
+                            release.htmlUrl(),
+                            List.of(release.prerelease() ? "prerelease" : "release"),
+                            release.publishedAt() != null ? release.publishedAt() : release.createdAt())) {
+                        created++;
+                    }
+                }
+            }
+
+            if (prsRes != null && prsRes.success() && !prsRes.notModified()) {
+                repo.setEtagPrs(prsRes.eTag());
+                for (var pr : prsRes.items()) {
+                    if (pr.mergedAt() == null) continue;
+                    String extId = String.valueOf(pr.id());
+                    List<String> labels = new ArrayList<>();
+                    if (pr.labels() != null) {
+                        pr.labels().stream().map(GitHubSyncClient.Label::name).forEach(labels::add);
+                    }
+                    if (pr.user() != null && pr.user().login() != null && pr.user().login().endsWith("[bot]")) {
+                        labels.add("bot");
+                    }
+                    if (saveIfNew(repo, RepoEvent.EventType.PR, extId,
+                            "#" + pr.number() + " " + pr.title(),
+                            pr.body(),
+                            pr.htmlUrl(),
+                            labels,
+                            pr.mergedAt())) {
+                        created++;
+                    }
+                }
+            }
+
+            if (issuesRes != null && issuesRes.success() && !issuesRes.notModified()) {
+                repo.setEtagIssues(issuesRes.eTag());
+                for (var issue : issuesRes.items()) {
+                    if (issue.pullRequest() != null) continue;
+                    int reactions = issue.reactions() != null ? issue.reactions().totalCount() : 0;
+                    if (issue.comments() < ISSUE_COMMENT_THRESHOLD && reactions < ISSUE_REACTION_THRESHOLD) {
+                        continue;
+                    }
+                    String extId = String.valueOf(issue.id());
+                    List<String> labels = issue.labels() == null
+                            ? List.of()
+                            : issue.labels().stream().map(GitHubSyncClient.Label::name).toList();
+                    Instant published = issue.updatedAt() != null ? issue.updatedAt() : issue.createdAt();
+                    if (saveIfNew(repo, RepoEvent.EventType.ISSUE, extId,
+                            "#" + issue.number() + " " + issue.title(),
+                            issue.body(),
+                            issue.htmlUrl(),
+                            labels,
+                            published)) {
+                        created++;
+                    }
+                }
+            }
+
+            if (secRes != null && secRes.success() && !secRes.notModified()) {
                 repo.setEtagSecurity(secRes.eTag());
                 for (var adv : secRes.items()) {
-                    if (adv.ghsaId() == null) continue;
+                    if (adv.ghsaId() == null || adv.publishedAt() == null) continue;
                     List<String> labels = adv.severity() != null ? List.of(adv.severity()) : List.of();
                     if (saveIfNew(repo, RepoEvent.EventType.SECURITY, adv.ghsaId(),
                             nonBlank(adv.summary(), adv.ghsaId()),
                             adv.description(),
                             adv.htmlUrl(),
                             labels,
-                            adv.publishedAt() != null ? adv.publishedAt() : Instant.now())) {
+                            adv.publishedAt())) {
                         created++;
                     }
                 }
             }
-        }
 
-        repo.setLastSyncedAt(Instant.now());
-        repositoryRepository.save(repo);
-        return created;
+            if (markSynced) {
+                repo.setLastSyncedAt(Instant.now());
+            }
+            repositoryRepository.save(repo);
+            return created;
+        });
+        return result != null ? result : 0;
     }
 
     private boolean saveIfNew(
@@ -192,17 +238,35 @@ public class GitHubSyncService {
         event.setUrl(url != null ? url : "https://github.com/" + repo.getFullName());
         event.setLabelsJson(toJson(labels));
         event.setPublishedAt(publishedAt != null ? publishedAt : Instant.now());
-        repoEventRepository.save(event);
-        return true;
+        try {
+            repoEventRepository.saveAndFlush(event);
+            return true;
+        } catch (DataIntegrityViolationException e) {
+            return false;
+        }
     }
 
     private void checkRateLimit(GitHubSyncClient.FetchResult<?> res) {
-        if (res.rateLimitRemaining() != null && res.rateLimitRemaining() < RATE_LIMIT_BACKOFF_THRESHOLD) {
+        if (res.rateLimited()) {
+            Instant retryUntil = res.retryAfterSeconds() != null
+                    ? Instant.now().plusSeconds(Math.max(10, res.retryAfterSeconds()))
+                    : (res.rateLimitResetEpoch() != null
+                    ? Instant.ofEpochSecond(res.rateLimitResetEpoch())
+                    : Instant.now().plusSeconds(60));
+            backoffUntil.set(retryUntil);
+            log.warn("GitHub rate limited; backing off until {}", retryUntil);
+            return;
+        }
+        int reserve = res.rateLimitLimit() != null
+                ? Math.max(MIN_RATE_LIMIT_RESERVE, Math.min(100, res.rateLimitLimit() / 10))
+                : MIN_RATE_LIMIT_RESERVE;
+        if (res.rateLimitRemaining() != null && res.rateLimitRemaining() < reserve) {
             Instant reset = res.rateLimitResetEpoch() != null
                     ? Instant.ofEpochSecond(res.rateLimitResetEpoch())
                     : Instant.now().plusSeconds(300);
             backoffUntil.set(reset);
-            log.warn("GitHub rate limit low ({} remaining); backing off until {}", res.rateLimitRemaining(), reset);
+            log.warn("GitHub rate limit low ({} remaining, reserve {}); backing off until {}",
+                    res.rateLimitRemaining(), reserve, reset);
         }
     }
 

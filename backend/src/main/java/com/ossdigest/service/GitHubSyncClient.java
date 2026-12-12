@@ -35,7 +35,17 @@ public class GitHubSyncClient {
                 .defaultHeader("X-GitHub-Api-Version", "2022-11-28")
                 .build();
         this.objectMapper = objectMapper;
-        this.fallbackToken = fallbackToken;
+        this.fallbackToken = isUsableToken(fallbackToken) ? fallbackToken.trim() : "";
+        if (this.fallbackToken.isEmpty()) {
+            log.warn("GITHUB_TOKEN is not configured; public repository sync will use GitHub's 60 req/hr unauthenticated quota");
+        }
+    }
+
+    private boolean isUsableToken(String token) {
+        return token != null
+                && !token.isBlank()
+                && !token.startsWith("your-")
+                && !token.startsWith("optional-");
     }
 
     public FetchResult<GitHubRelease> fetchReleases(String owner, String name, String eTag) {
@@ -64,7 +74,7 @@ public class GitHubSyncClient {
 
     public FetchResult<GitHubSecurityAdvisory> fetchSecurityAdvisories(String owner, String name, String eTag) {
         return fetchList(
-                "/repos/" + owner + "/" + name + "/security-advisories?per_page=10",
+                "/repos/" + owner + "/" + name + "/security-advisories?state=published&per_page=10",
                 eTag,
                 new TypeReference<>() {}
         );
@@ -72,39 +82,57 @@ public class GitHubSyncClient {
 
     private <T> FetchResult<T> fetchList(String uri, String eTag, TypeReference<List<T>> typeRef) {
         var spec = restClient.get().uri(uri);
-        if (fallbackToken != null && !fallbackToken.isBlank()) {
+        if (!fallbackToken.isEmpty()) {
             spec = spec.header(HttpHeaders.AUTHORIZATION, "Bearer " + fallbackToken);
         }
         if (eTag != null && !eTag.isBlank()) {
             spec = spec.header(HttpHeaders.IF_NONE_MATCH, eTag);
         }
 
-        return spec.exchange((request, response) -> {
-            int status = response.getStatusCode().value();
-            String newEtag = response.getHeaders().getFirst(HttpHeaders.ETAG);
-            Integer remaining = parseIntHeader(response.getHeaders().getFirst("X-RateLimit-Remaining"));
-            Long resetEpoch = parseLongHeader(response.getHeaders().getFirst("X-RateLimit-Reset"));
+        try {
+            return spec.exchange((request, response) -> {
+                int status = response.getStatusCode().value();
+                String newEtag = response.getHeaders().getFirst(HttpHeaders.ETAG);
+                Integer remaining = parseIntHeader(response.getHeaders().getFirst("X-RateLimit-Remaining"));
+                Integer limit = parseIntHeader(response.getHeaders().getFirst("X-RateLimit-Limit"));
+                Long resetEpoch = parseLongHeader(response.getHeaders().getFirst("X-RateLimit-Reset"));
+                Long retryAfter = parseLongHeader(response.getHeaders().getFirst(HttpHeaders.RETRY_AFTER));
 
-            if (status == HttpStatus.NOT_MODIFIED.value()) {
-                return new FetchResult<>(true, newEtag != null ? newEtag : eTag, List.of(), remaining, resetEpoch);
-            }
-            if (status == HttpStatus.NOT_FOUND.value() || status == HttpStatus.FORBIDDEN.value()) {
-                log.debug("GitHub returned {} for {}", status, uri);
-                return new FetchResult<>(false, eTag, List.of(), remaining, resetEpoch);
-            }
-            if (status >= 400) {
-                log.warn("GitHub returned HTTP {} for {}", status, uri);
-                return new FetchResult<>(false, eTag, List.of(), remaining, resetEpoch);
-            }
+                if (status == HttpStatus.NOT_MODIFIED.value()) {
+                    return new FetchResult<>(true, true, false, newEtag != null ? newEtag : eTag,
+                            List.of(), remaining, limit, resetEpoch, retryAfter);
+                }
+                if (status == 429 || (status == HttpStatus.FORBIDDEN.value()
+                        && (retryAfter != null || (remaining != null && remaining == 0)))) {
+                    log.warn("GitHub rate limit / throttle ({}) for {}", status, uri);
+                    return new FetchResult<>(false, false, true, eTag,
+                            List.of(), remaining, limit, resetEpoch, retryAfter != null ? retryAfter : 60L);
+                }
+                if (status == HttpStatus.NOT_FOUND.value() || status == HttpStatus.FORBIDDEN.value()) {
+                    log.debug("GitHub returned {} for {}", status, uri);
+                    return new FetchResult<>(false, false, false, eTag,
+                            List.of(), remaining, limit, resetEpoch, null);
+                }
+                if (status >= 400) {
+                    log.warn("GitHub returned HTTP {} for {}", status, uri);
+                    return new FetchResult<>(false, false, false, eTag,
+                            List.of(), remaining, limit, resetEpoch, null);
+                }
 
-            try (var bodyStream = response.getBody()) {
-                List<T> items = objectMapper.readValue(bodyStream, typeRef);
-                return new FetchResult<>(false, newEtag, items, remaining, resetEpoch);
-            } catch (IOException e) {
-                log.warn("Failed to parse GitHub response for {}: {}", uri, e.getMessage());
-                return new FetchResult<>(false, eTag, List.of(), remaining, resetEpoch);
-            }
-        });
+                try (var bodyStream = response.getBody()) {
+                    List<T> items = objectMapper.readValue(bodyStream, typeRef);
+                    return new FetchResult<>(true, false, false, newEtag,
+                            items, remaining, limit, resetEpoch, null);
+                } catch (IOException e) {
+                    log.warn("Failed to parse GitHub response for {}: {}", uri, e.getMessage());
+                    return new FetchResult<>(false, false, false, eTag,
+                            List.of(), remaining, limit, resetEpoch, null);
+                }
+            });
+        } catch (Exception e) {
+            log.warn("GitHub request failed for {}: {}", uri, e.getMessage());
+            return new FetchResult<>(false, false, false, eTag, List.of(), null, null, null, null);
+        }
     }
 
     private Integer parseIntHeader(String value) {
@@ -126,12 +154,25 @@ public class GitHubSyncClient {
     }
 
     public record FetchResult<T>(
+            boolean success,
             boolean notModified,
+            boolean rateLimited,
             String eTag,
             List<T> items,
             Integer rateLimitRemaining,
-            Long rateLimitResetEpoch
+            Integer rateLimitLimit,
+            Long rateLimitResetEpoch,
+            Long retryAfterSeconds
     ) {
+        public FetchResult(
+                boolean notModified,
+                String eTag,
+                List<T> items,
+                Integer rateLimitRemaining,
+                Long rateLimitResetEpoch
+        ) {
+            this(true, notModified, false, eTag, items, rateLimitRemaining, null, rateLimitResetEpoch, null);
+        }
     }
 
     public record Label(String name) {

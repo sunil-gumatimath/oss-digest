@@ -27,14 +27,21 @@ public class GitHubClient {
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
                 .defaultHeader("X-GitHub-Api-Version", "2022-11-28")
                 .build();
-        this.fallbackToken = fallbackToken;
+        this.fallbackToken = isUsableToken(fallbackToken) ? fallbackToken.trim() : "";
+    }
+
+    private boolean isUsableToken(String token) {
+        return token != null
+                && !token.isBlank()
+                && !token.startsWith("your-")
+                && !token.startsWith("optional-");
     }
 
     public RepoInfo validatePublicRepo(String owner, String name, String userToken) {
-        String token = (userToken != null && !userToken.isBlank()) ? userToken : fallbackToken;
+        String token = isUsableToken(userToken) ? userToken.trim() : fallbackToken;
         try {
             var spec = restClient.get().uri("/repos/{owner}/{name}", owner, name);
-            if (token != null && !token.isBlank()) {
+            if (!token.isBlank()) {
                 spec = spec.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
             }
             GitHubRepoResponse repo = spec.retrieve().body(GitHubRepoResponse.class);
