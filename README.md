@@ -1,22 +1,218 @@
-# Open Source Project Digest
+# OSS Digest
 
-A standalone developer tool for following public GitHub repositories and receiving curated, noise-free scheduled digests of releases, notable pull requests, high-signal issues, and security advisories.
+OSS Digest is a full-stack application that tracks public GitHub repositories and produces scheduled, repository-specific digests of releases, merged pull requests, high-signal issues, and security advisories.
 
-## Why This Exists
+The React frontend authenticates through GitHub, manages subscriptions and delivery settings, and provides a digest archive. The Spring Boot backend syncs GitHub data, caches summaries, sends scheduled email/Telegram deliveries, and exposes the REST API.
 
-GitHub's built-in "Watch" notifications are too noisy for tracking dozens of dependencies or open-source projects, while checking release notes and security advisories manually across repositories is slow and easy to miss. **Open Source Project Digest** aggregates activity once per repository, filters out bot/chore noise, summarizes what actually matters, and delivers a single scheduled digest.
+## Features
 
-## Tech Stack (Recommended)
+- GitHub OAuth2 login with JWT-based API sessions
+- Follow public repositories by `owner/name`
+- Import repositories from the signed-in user's GitHub stars
+- Toggle releases, pull requests, issues, and security advisories per repository
+- Pause or unfollow repositories
+- Optional natural-language topic filter per repository
+- Daily or weekly digest windows
+- Gemini or OpenAI summarization with a deterministic fallback
+- Resend email delivery and Telegram delivery
+- Signed pause/unsubscribe links in delivered digests
+- Scheduled GitHub sync and scheduled digest delivery
+- Flyway-managed PostgreSQL schema
 
-- **Backend:** Java 21+, Spring Boot 3.x, Spring Security (GitHub OAuth2 + JWT), Spring AI
-- **Scheduling:** Spring `@Scheduled` + ShedLock (or JobRunr)
-- **Database:** PostgreSQL 16+ (Flyway migrations)
-- **Frontend:** React + TypeScript + Tailwind CSS
-- **Delivery:** Resend (primary Email channel) + optional Telegram Bot API
-- **Deployment:** Docker + Hetzner VPS (Coolify) or Railway
+## Stack
 
-## Documentation Index
+| Component | Technology |
+| --- | --- |
+| Frontend | React 19, TypeScript 5.7, Vite 6, Tailwind CSS 4 |
+| Backend | Java 21, Spring Boot 3.4, Spring Security, Spring Data JPA |
+| Database | PostgreSQL 16; H2 for tests |
+| Migrations | Flyway |
+| Scheduling | Spring `@Scheduled`, ShedLock |
+| Delivery | Resend API and Telegram Bot API |
+| AI | Gemini API or OpenAI API |
 
-- [01 — Requirements, MVP & User Flows](./docs/01-requirements-and-mvp.md)
-- [02 — Architecture, Data Model & GitHub Sync](./docs/02-architecture-and-data-model.md)
-- [03 — Phased Implementation Plan & Risk Checklist](./docs/03-implementation-plan.md)
+## Project Structure
+
+```text
+frontend/
+  src/                 React routes and API client
+  vite.config.ts       Development proxy to the backend
+  nginx.conf           Docker proxy and SPA routing
+backend/
+  src/main/java/com/ossdigest/
+    controller/        REST endpoints
+    service/           Sync, filtering, summarization, and delivery
+    model/             JPA entities
+    repository/        Spring Data repositories
+  src/main/resources/
+    application.yml
+    db/migration/      Flyway migrations
+docs/                  Requirements, architecture, and implementation notes
+docker-compose.yml     PostgreSQL, backend, and frontend containers
+```
+
+## Prerequisites
+
+- Docker with Docker Compose, or
+- Java 21 and Maven 3.9+, PostgreSQL 16+, and Node.js 22+
+
+## Quick Start with Docker
+
+1. Copy the environment template:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+2. Set at least these values in `.env` (generate a strong 256-bit `JWT_SECRET` with `openssl rand -hex 32`):
+
+   ```dotenv
+   GITHUB_CLIENT_ID=your-github-client-id
+   GITHUB_CLIENT_SECRET=your-github-client-secret
+   JWT_SECRET=<output-of-openssl-rand-hex-32>
+   ```
+
+3. Register a GitHub OAuth app with this callback URL for Docker Compose:
+
+   ```text
+   http://localhost:5173/login/oauth2/code/github
+   ```
+
+   Set `FRONTEND_URL=http://localhost:5173` so login redirects back to the SPA. Behind HTTPS in production, set `GITHUB_REDIRECT_URI` to your exact HTTPS callback URL.
+
+4. Build and start the stack:
+
+   ```bash
+   docker compose up --build -d
+   ```
+
+5. Open `http://localhost:5173`.
+
+Check backend health at `http://localhost:8080/api/health`.
+
+Stop the stack:
+
+```bash
+docker compose down
+```
+
+To remove the PostgreSQL volume as well:
+
+```bash
+docker compose down -v
+```
+
+## Local Development
+
+Start PostgreSQL:
+
+```bash
+docker compose up postgres -d
+```
+
+Run the backend after loading `.env` (e.g. `set -a; source .env; set +a` on macOS/Linux):
+
+```bash
+cd backend
+./mvnw spring-boot:run
+```
+
+If Maven Wrapper files are not present, use `mvn spring-boot:run` instead. The backend defaults to `http://localhost:8080`, and the Vite dev proxy forwards `/api`, `/oauth2`, and `/login` with `changeOrigin: true`, so for local Vite development register `http://localhost:8080/login/oauth2/code/github` as the OAuth callback URL.
+
+Run the frontend in another terminal:
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+The Vite server listens on `http://localhost:5173` and proxies `/api`, `/oauth2`, and `/login` to the backend.
+
+## Environment Variables
+
+Copy `.env.example` as a starting point.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `POSTGRES_DB` | `oss_digest` | PostgreSQL database name |
+| `POSTGRES_USER` | `oss_digest` | PostgreSQL user |
+| `POSTGRES_PASSWORD` | `oss_digest` | PostgreSQL password |
+| `POSTGRES_HOST` | `localhost` | Backend database host; Compose overrides this to `postgres` |
+| `POSTGRES_PORT` | `5432` | PostgreSQL port |
+| `SERVER_PORT` | `8080` | Host port mapping in Docker Compose (container listens on `8080`) or backend port when run locally |
+| `FRONTEND_URL` | `http://localhost:5173` | OAuth success redirect and delivery links |
+| `JWT_SECRET` | required | 32+ character JWT signing secret (rejects blank, short, or placeholder values) |
+| `GITHUB_CLIENT_ID` | placeholder | GitHub OAuth app client ID |
+| `GITHUB_CLIENT_SECRET` | placeholder | GitHub OAuth app client secret |
+| `GITHUB_REDIRECT_URI` | `{baseUrl}/{action}/oauth2/code/{registrationId}` | Explicit OAuth callback URL override (useful behind HTTPS ingress) |
+| `GITHUB_TOKEN` | empty | Optional fallback GitHub PAT for scheduled sync and repository validation (star imports use the signed-in user's OAuth token) |
+| `GEMINI_API_KEY` | empty | Enables Gemini summarization |
+| `GEMINI_MODEL` | `gemini-2.5-flash` | Gemini model name |
+| `OPENAI_API_KEY` | empty | Enables OpenAI summarization |
+| `APP_AI_MODEL` | `gpt-4o-mini` | OpenAI model override |
+| `RESEND_API_KEY` | empty | Enables Resend email delivery |
+| `RESEND_FROM_EMAIL` | `onboarding@resend.dev` | Resend sender address |
+| `TELEGRAM_BOT_TOKEN` | empty | Enables Telegram linking and delivery |
+
+Scheduling overrides also exist for the backend properties:
+
+| Environment variable | Default | Purpose |
+| --- | --- | --- |
+| `APP_SYNC_INTERVAL_MS` | `900000` | Repository sync fixed delay |
+| `APP_SYNC_INITIAL_DELAY_MS` | `30000` | Delay before the first sync |
+| `APP_DELIVERY_CRON` | `0 0 * * * *` | Delivery job cron expression, checked hourly |
+
+The application runs without AI or delivery credentials: summaries use the deterministic fallback, and delivery is skipped until the relevant provider is configured.
+
+## Sync and Delivery Behavior
+
+- The GitHub sync job starts after 30 seconds and runs every 15 minutes by default.
+- Sync checks the unique repository rows, not one repository per user.
+- Releases, merged pull requests, high-signal issues, and security advisories are stored as repository events.
+- Issues qualify only when they have at least 5 comments or 5 reactions.
+- Release, PR, issue, and security requests use stored ETags where available and back off when the remaining GitHub rate limit falls below 100.
+- The delivery job runs hourly. It sends daily digests at the configured local hour and weekly digests on Monday at the configured local hour.
+- Email and Telegram sends are recorded per user, channel, and period to avoid duplicate scheduled sends.
+- An empty or non-qualifying period is skipped rather than sent.
+
+## API Overview
+
+All application endpoints except health, OAuth routes, and public signed actions are JWT-protected.
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/health` | Backend health |
+| `GET` | `/api/me` | Current user |
+| `GET/POST` | `/api/subscriptions` | List/create subscriptions |
+| `PATCH/DELETE` | `/api/subscriptions/{id}` | Update/remove a subscription |
+| `GET` | `/api/subscriptions/{id}/events` | Filtered repository events |
+| `GET` | `/api/github/stars` | Signed-in user's GitHub stars |
+| `POST` | `/api/sync/trigger` | Trigger a GitHub sync |
+| `GET` | `/api/digests` | List digests for subscribed repositories |
+| `POST` | `/api/digests/generate` | Generate or reuse digests for the current period |
+| `POST` | `/api/digests/send-test` | Send a forced test digest |
+| `GET/PATCH` | `/api/settings` | Read/update digest settings |
+| `POST` | `/api/settings/telegram/link` | Generate Telegram linking data |
+| `POST` | `/api/settings/telegram/verify` | Verify a Telegram link |
+| `DELETE` | `/api/settings/telegram` | Unlink Telegram |
+
+GitHub starts at `/oauth2/authorization/github`.
+
+## Tests
+
+Run all backend tests:
+
+```bash
+cd backend
+mvn test
+```
+
+Test resources use H2 and disable Flyway. Build the frontend:
+
+```bash
+cd frontend
+npm run build
+```
+
+The frontend package currently has no test or lint scripts.
