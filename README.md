@@ -1,30 +1,31 @@
 # OSS Digest
 
-OSS Digest is a full-stack application that tracks public GitHub repositories and produces scheduled, repository-specific digests of releases, merged pull requests, high-signal issues, and security advisories.
+OSS Digest is a full-stack service for following public GitHub repositories and generating repository-specific digests of releases, merged pull requests, high-signal issues, and security advisories.
 
-The React frontend authenticates through GitHub, manages subscriptions and delivery settings, and provides a digest archive. The Spring Boot backend syncs GitHub data, caches summaries, sends scheduled email/Telegram deliveries, and exposes the REST API.
+The React SPA handles GitHub OAuth login, subscriptions, digest settings, Telegram linking, and the digest archive. The Spring Boot API syncs repository activity, caches period summaries, and delivers digests by email or Telegram.
 
 ## Features
 
-- GitHub OAuth2 login with JWT-based API sessions
+- GitHub OAuth2 login with short-lived exchange codes and 7-day JWT API sessions
 - Follow public repositories by `owner/name`
 - Import repositories from the signed-in user's GitHub stars
-- Toggle releases, pull requests, issues, and security advisories per repository
+- Enable releases, pull requests, issues, and security advisories per repository
 - Pause or unfollow repositories
 - Optional natural-language topic filter per repository
 - Daily or weekly digest windows
 - Gemini or OpenAI summarization with a deterministic fallback
 - Resend email delivery and Telegram delivery
-- Signed pause/unsubscribe links in delivered digests
+- 30-day signed pause/unsubscribe links in delivered digests
 - Scheduled GitHub sync and scheduled digest delivery
 - Flyway-managed PostgreSQL schema
+- ShedLock protection for scheduler runs
 
 ## Stack
 
 | Component | Technology |
 | --- | --- |
-| Frontend | React 19, TypeScript 5.7, Vite 6, Tailwind CSS 4 |
-| Backend | Java 21, Spring Boot 3.4, Spring Security, Spring Data JPA |
+| Frontend | React 19, TypeScript 7, Vite 8, Tailwind CSS 4 |
+| Backend | Java 21+, Spring Boot 4.2, Spring Security, Spring Data JPA |
 | Database | PostgreSQL 16; H2 for tests |
 | Migrations | Flyway |
 | Scheduling | Spring `@Scheduled`, ShedLock |
@@ -35,13 +36,13 @@ The React frontend authenticates through GitHub, manages subscriptions and deliv
 
 ```text
 frontend/
-  src/                 React routes and API client
-  vite.config.ts       Development proxy to the backend
-  nginx.conf           Docker proxy and SPA routing
+  src/                 React routes, pages, components, and API client
+  vite.config.ts       Local development proxy to the backend
+  nginx.conf           Production SPA routing and backend proxy
 backend/
   src/main/java/com/ossdigest/
     controller/        REST endpoints
-    service/           Sync, filtering, summarization, and delivery
+    service/           Auth, sync, filtering, summarization, and delivery
     model/             JPA entities
     repository/        Spring Data repositories
   src/main/resources/
@@ -54,7 +55,7 @@ docker-compose.yml     PostgreSQL, backend, and frontend containers
 ## Prerequisites
 
 - Docker with Docker Compose, or
-- Java 21 and Maven 3.9+, PostgreSQL 16+, and Node.js 22+
+- Java 21+, Maven 3.9+, PostgreSQL 16+, and Node.js 22+
 
 ## Quick Start with Docker
 
@@ -72,13 +73,13 @@ docker-compose.yml     PostgreSQL, backend, and frontend containers
    JWT_SECRET=<output-of-openssl-rand-hex-32>
    ```
 
-3. Register a GitHub OAuth app with this callback URL for Docker Compose:
+3. Register a GitHub OAuth app with this callback URL:
 
    ```text
    http://localhost:5173/login/oauth2/code/github
    ```
 
-   Set `FRONTEND_URL=http://localhost:5173` so login redirects back to the SPA. Behind HTTPS in production, set `GITHUB_REDIRECT_URI` to your exact HTTPS callback URL.
+   Set `FRONTEND_URL=http://localhost:5173` so login redirects back to the SPA. In production, set `FRONTEND_URL` to the public frontend origin and register `<public-origin>/login/oauth2/code/github` as the callback.
 
 4. Build and start the stack:
 
@@ -110,14 +111,14 @@ Start PostgreSQL:
 docker compose up postgres -d
 ```
 
-Run the backend after loading `.env` (e.g. `set -a; source .env; set +a` on macOS/Linux):
+Run the backend after loading `.env` (for example, `set -a; source .env; set +a` on macOS/Linux):
 
 ```bash
 cd backend
-./mvnw spring-boot:run
+mvn spring-boot:run
 ```
 
-If Maven Wrapper files are not present, use `mvn spring-boot:run` instead. The backend defaults to `http://localhost:8080`, and the Vite dev proxy forwards `/api`, `/oauth2`, and `/login` with `changeOrigin: true`, so for local Vite development register `http://localhost:8080/login/oauth2/code/github` as the OAuth callback URL.
+The backend defaults to `http://localhost:8080`. For local Vite development, register `http://localhost:8080/login/oauth2/code/github` as the OAuth callback URL, or set `GITHUB_REDIRECT_URI=http://localhost:8080/login/oauth2/code/github`.
 
 Run the frontend in another terminal:
 
@@ -145,7 +146,7 @@ Copy `.env.example` as a starting point.
 | `JWT_SECRET` | required | 32+ character JWT signing secret (rejects blank, short, or placeholder values) |
 | `GITHUB_CLIENT_ID` | placeholder | GitHub OAuth app client ID |
 | `GITHUB_CLIENT_SECRET` | placeholder | GitHub OAuth app client secret |
-| `GITHUB_REDIRECT_URI` | `{baseUrl}/{action}/oauth2/code/{registrationId}` | Explicit OAuth callback URL override (useful behind HTTPS ingress) |
+| `GITHUB_REDIRECT_URI` | derived from the backend request | Explicit OAuth callback URL override (useful behind HTTPS ingress) |
 | `GITHUB_TOKEN` | empty | Optional fallback GitHub PAT for scheduled sync and repository validation (star imports use the signed-in user's OAuth token) |
 | `GEMINI_API_KEY` | empty | Enables Gemini summarization |
 | `GEMINI_MODEL` | `gemini-2.5-flash` | Gemini model name |
@@ -161,7 +162,7 @@ Scheduling overrides also exist for the backend properties:
 | --- | --- | --- |
 | `APP_SYNC_INTERVAL_MS` | `900000` | Repository sync fixed delay |
 | `APP_SYNC_INITIAL_DELAY_MS` | `30000` | Delay before the first sync |
-| `APP_DELIVERY_CRON` | `0 0 * * * *` | Delivery job cron expression, checked hourly |
+| `APP_DELIVERY_CRON` | `0 0 * * * *` | Hourly delivery-job schedule |
 
 The application runs without AI or delivery credentials: summaries use the deterministic fallback, and delivery is skipped until the relevant provider is configured.
 
@@ -178,11 +179,12 @@ The application runs without AI or delivery credentials: summaries use the deter
 
 ## API Overview
 
-All application endpoints except health, OAuth routes, and public signed actions are JWT-protected.
+API routes except health, OAuth routes, auth-code exchange, and public signed actions require a bearer JWT.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/health` | Backend health |
+| `POST` | `/api/auth/exchange` | Exchange a one-time OAuth login code for a JWT |
 | `GET` | `/api/me` | Current user |
 | `GET/POST` | `/api/subscriptions` | List/create subscriptions |
 | `PATCH/DELETE` | `/api/subscriptions/{id}` | Update/remove a subscription |
@@ -196,8 +198,12 @@ All application endpoints except health, OAuth routes, and public signed actions
 | `POST` | `/api/settings/telegram/link` | Generate Telegram linking data |
 | `POST` | `/api/settings/telegram/verify` | Verify a Telegram link |
 | `DELETE` | `/api/settings/telegram` | Unlink Telegram |
+| `GET/POST` | `/api/actions/pause` | Public signed pause action |
+| `GET/POST` | `/api/actions/unsubscribe` | Public signed unsubscribe action |
 
 GitHub starts at `/oauth2/authorization/github`.
+
+The React app stores the returned JWT in browser `localStorage`. The backend does not set an authentication cookie for API calls.
 
 ## Tests
 
@@ -215,4 +221,4 @@ cd frontend
 npm run build
 ```
 
-The frontend package currently has no test or lint scripts.
+The frontend package currently has no test or lint scripts. CI runs all backend Maven tests and the frontend type-check/build.
