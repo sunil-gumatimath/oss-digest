@@ -2,9 +2,10 @@ package com.ossdigest.controller;
 
 import com.ossdigest.model.RepoEvent;
 import com.ossdigest.model.Subscription;
-import com.ossdigest.service.GitHubSyncService;
 import com.ossdigest.repository.RepoEventRepository;
 import com.ossdigest.repository.SubscriptionRepository;
+import com.ossdigest.service.EventFilterService;
+import com.ossdigest.service.GitHubSyncService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -20,19 +21,23 @@ public class SyncController {
     private final GitHubSyncService syncService;
     private final SubscriptionRepository subscriptionRepository;
     private final RepoEventRepository repoEventRepository;
+    private final EventFilterService eventFilterService;
 
     public SyncController(
             GitHubSyncService syncService,
             SubscriptionRepository subscriptionRepository,
-            RepoEventRepository repoEventRepository
+            RepoEventRepository repoEventRepository,
+            EventFilterService eventFilterService
     ) {
         this.syncService = syncService;
         this.subscriptionRepository = subscriptionRepository;
         this.repoEventRepository = repoEventRepository;
+        this.eventFilterService = eventFilterService;
     }
 
     @PostMapping("/sync/trigger")
-    public GitHubSyncService.SyncSummary triggerSync() {
+    public GitHubSyncService.SyncSummary triggerSync(Authentication authentication) {
+        requireUserId(authentication);
         return syncService.syncAllRepositories();
     }
 
@@ -41,7 +46,7 @@ public class SyncController {
             Authentication authentication,
             @PathVariable Long id
     ) {
-        Long userId = (Long) authentication.getPrincipal();
+        Long userId = requireUserId(authentication);
         Subscription sub = subscriptionRepository.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Subscription not found"));
 
@@ -53,8 +58,17 @@ public class SyncController {
                     case ISSUE -> sub.isIncludeIssues();
                     case SECURITY -> sub.isIncludeSecurity();
                 })
+                .filter(eventFilterService::isSignal)
+                .limit(100)
                 .map(RepoEventResponse::from)
                 .toList();
+    }
+
+    private Long requireUserId(Authentication authentication) {
+        if (authentication == null || !(authentication.getPrincipal() instanceof Long userId)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
+        }
+        return userId;
     }
 
     public record RepoEventResponse(

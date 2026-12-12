@@ -47,6 +47,9 @@ public class EventFilterService {
         String labels = event.getLabelsJson() != null
                 ? event.getLabelsJson().toLowerCase(Locale.ROOT)
                 : "";
+        if (labels.contains("\"bot\"")) {
+            return false;
+        }
         for (String highLabel : HIGH_SIGNAL_LABELS) {
             if (labels.contains(highLabel)) {
                 return true;
