@@ -1,7 +1,8 @@
 package com.ossdigest.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import com.ossdigest.model.RepoEvent;
 import com.ossdigest.model.RepoSummary;
 import com.ossdigest.model.Repository;
@@ -327,7 +328,7 @@ public class SummarizationService {
     private List<HighlightItem> parseHighlights(String json) {
         if (json == null || json.isBlank()) return List.of();
         try {
-            return objectMapper.readValue(json, new com.fasterxml.jackson.core.type.TypeReference<>() {});
+            return objectMapper.readValue(json, new TypeReference<>() {});
         } catch (Exception e) {
             return List.of();
         }
@@ -474,7 +475,7 @@ public class SummarizationService {
     private String toJson(List<HighlightItem> highlights) {
         try {
             return objectMapper.writeValueAsString(highlights);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             return "[]";
         }
     }

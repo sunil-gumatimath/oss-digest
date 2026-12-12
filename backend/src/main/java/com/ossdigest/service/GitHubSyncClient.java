@@ -1,8 +1,9 @@
 package com.ossdigest.service;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -123,7 +124,7 @@ public class GitHubSyncClient {
                     List<T> items = objectMapper.readValue(bodyStream, typeRef);
                     return new FetchResult<>(true, false, false, newEtag,
                             items, remaining, limit, resetEpoch, null);
-                } catch (IOException e) {
+                } catch (IOException | JacksonException e) {
                     log.warn("Failed to parse GitHub response for {}: {}", uri, e.getMessage());
                     return new FetchResult<>(false, false, false, eTag,
                             List.of(), remaining, limit, resetEpoch, null);
