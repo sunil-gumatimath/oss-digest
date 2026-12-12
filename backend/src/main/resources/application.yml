@@ -22,10 +22,19 @@ spring:
           github:
             client-id: ${GITHUB_CLIENT_ID:placeholder-client-id}
             client-secret: ${GITHUB_CLIENT_SECRET:placeholder-client-secret}
+            redirect-uri: ${GITHUB_REDIRECT_URI:{baseUrl}/{action}/oauth2/code/{registrationId}}
             scope:
               - read:user
               - user:email
 
 app:
   frontend-url: ${FRONTEND_URL:http://localhost:5173}
-  jwt-secret: ${JWT_SECRET:change-me-to-a-secure-256-bit-random-secret-key}
+  jwt-secret: ${JWT_SECRET:}
+  resend:
+    api-key: ${RESEND_API_KEY:}
+    from-email: ${RESEND_FROM_EMAIL:onboarding@resend.dev}
+  telegram:
+    bot-token: ${TELEGRAM_BOT_TOKEN:}
+  ai:
+    gemini-api-key: ${GEMINI_API_KEY:}
+    gemini-model: ${GEMINI_MODEL:gemini-2.5-flash}
