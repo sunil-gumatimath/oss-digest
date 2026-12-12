@@ -1,0 +1,196 @@
+package com.ossdigest.service;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
+
+import java.io.IOException;
+import java.time.Instant;
+import java.util.List;
+
+@Service
+public class GitHubSyncClient {
+
+    private static final Logger log = LoggerFactory.getLogger(GitHubSyncClient.class);
+
+    private final RestClient restClient;
+    private final ObjectMapper objectMapper;
+    private final String fallbackToken;
+
+    public GitHubSyncClient(
+            RestClient.Builder builder,
+            ObjectMapper objectMapper,
+            @Value("${GITHUB_TOKEN:}") String fallbackToken
+    ) {
+        this.restClient = builder
+                .baseUrl("https://api.github.com")
+                .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
+                .defaultHeader("X-GitHub-Api-Version", "2022-11-28")
+                .build();
+        this.objectMapper = objectMapper;
+        this.fallbackToken = fallbackToken;
+    }
+
+    public FetchResult<GitHubRelease> fetchReleases(String owner, String name, String eTag) {
+        return fetchList(
+                "/repos/" + owner + "/" + name + "/releases?per_page=10",
+                eTag,
+                new TypeReference<>() {}
+        );
+    }
+
+    public FetchResult<GitHubPullRequest> fetchClosedPullRequests(String owner, String name, String eTag) {
+        return fetchList(
+                "/repos/" + owner + "/" + name + "/pulls?state=closed&sort=updated&direction=desc&per_page=20",
+                eTag,
+                new TypeReference<>() {}
+        );
+    }
+
+    public FetchResult<GitHubIssue> fetchOpenIssues(String owner, String name, String eTag) {
+        return fetchList(
+                "/repos/" + owner + "/" + name + "/issues?state=open&sort=updated&direction=desc&per_page=20",
+                eTag,
+                new TypeReference<>() {}
+        );
+    }
+
+    public FetchResult<GitHubSecurityAdvisory> fetchSecurityAdvisories(String owner, String name, String eTag) {
+        return fetchList(
+                "/repos/" + owner + "/" + name + "/security-advisories?per_page=10",
+                eTag,
+                new TypeReference<>() {}
+        );
+    }
+
+    private <T> FetchResult<T> fetchList(String uri, String eTag, TypeReference<List<T>> typeRef) {
+        var spec = restClient.get().uri(uri);
+        if (fallbackToken != null && !fallbackToken.isBlank()) {
+            spec = spec.header(HttpHeaders.AUTHORIZATION, "Bearer " + fallbackToken);
+        }
+        if (eTag != null && !eTag.isBlank()) {
+            spec = spec.header(HttpHeaders.IF_NONE_MATCH, eTag);
+        }
+
+        return spec.exchange((request, response) -> {
+            int status = response.getStatusCode().value();
+            String newEtag = response.getHeaders().getFirst(HttpHeaders.ETAG);
+            Integer remaining = parseIntHeader(response.getHeaders().getFirst("X-RateLimit-Remaining"));
+            Long resetEpoch = parseLongHeader(response.getHeaders().getFirst("X-RateLimit-Reset"));
+
+            if (status == HttpStatus.NOT_MODIFIED.value()) {
+                return new FetchResult<>(true, newEtag != null ? newEtag : eTag, List.of(), remaining, resetEpoch);
+            }
+            if (status == HttpStatus.NOT_FOUND.value() || status == HttpStatus.FORBIDDEN.value()) {
+                log.debug("GitHub returned {} for {}", status, uri);
+                return new FetchResult<>(false, eTag, List.of(), remaining, resetEpoch);
+            }
+            if (status >= 400) {
+                log.warn("GitHub returned HTTP {} for {}", status, uri);
+                return new FetchResult<>(false, eTag, List.of(), remaining, resetEpoch);
+            }
+
+            try (var bodyStream = response.getBody()) {
+                List<T> items = objectMapper.readValue(bodyStream, typeRef);
+                return new FetchResult<>(false, newEtag, items, remaining, resetEpoch);
+            } catch (IOException e) {
+                log.warn("Failed to parse GitHub response for {}: {}", uri, e.getMessage());
+                return new FetchResult<>(false, eTag, List.of(), remaining, resetEpoch);
+            }
+        });
+    }
+
+    private Integer parseIntHeader(String value) {
+        if (value == null || value.isBlank()) return null;
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private Long parseLongHeader(String value) {
+        if (value == null || value.isBlank()) return null;
+        try {
+            return Long.parseLong(value.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    public record FetchResult<T>(
+            boolean notModified,
+            String eTag,
+            List<T> items,
+            Integer rateLimitRemaining,
+            Long rateLimitResetEpoch
+    ) {
+    }
+
+    public record Label(String name) {
+    }
+
+    public record GitHubUser(String login) {
+    }
+
+    public record Reactions(@JsonProperty("total_count") int totalCount) {
+    }
+
+    public record GitHubRelease(
+            long id,
+            @JsonProperty("tag_name") String tagName,
+            String name,
+            String body,
+            @JsonProperty("html_url") String htmlUrl,
+            boolean draft,
+            boolean prerelease,
+            @JsonProperty("published_at") Instant publishedAt,
+            @JsonProperty("created_at") Instant createdAt
+    ) {
+    }
+
+    public record GitHubPullRequest(
+            long id,
+            int number,
+            String title,
+            String body,
+            @JsonProperty("html_url") String htmlUrl,
+            @JsonProperty("merged_at") Instant mergedAt,
+            GitHubUser user,
+            List<Label> labels
+    ) {
+    }
+
+    public record GitHubIssue(
+            long id,
+            int number,
+            String title,
+            String body,
+            @JsonProperty("html_url") String htmlUrl,
+            int comments,
+            @JsonProperty("created_at") Instant createdAt,
+            @JsonProperty("updated_at") Instant updatedAt,
+            @JsonProperty("pull_request") Object pullRequest,
+            List<Label> labels,
+            Reactions reactions
+    ) {
+    }
+
+    public record GitHubSecurityAdvisory(
+            @JsonProperty("ghsa_id") String ghsaId,
+            @JsonProperty("cve_id") String cveId,
+            String summary,
+            String description,
+            String severity,
+            @JsonProperty("html_url") String htmlUrl,
+            @JsonProperty("published_at") Instant publishedAt
+    ) {
+    }
+}
