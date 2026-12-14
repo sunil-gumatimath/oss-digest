@@ -15,6 +15,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -90,6 +91,22 @@ class AuthSecurityTests {
         mockMvc.perform(post("/api/auth/exchange")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"code\":\"" + code + "\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void enforcesCsrfOnWebAndNonBearerApiRequests() throws Exception {
+        mockMvc.perform(post("/logout"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/logout").with(csrf()))
+                .andExpect(status().is3xxRedirection());
+
+        mockMvc.perform(post("/api/sync/trigger"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/sync/trigger")
+                        .header("Authorization", "Bearer invalid-token"))
                 .andExpect(status().isUnauthorized());
     }
 }

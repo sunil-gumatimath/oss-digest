@@ -15,76 +15,191 @@ function unescapeMarkdownText(value: string): string {
   return value.replace(/\\([\\[\]()*_`])/g, '$1')
 }
 
-function renderInlineMarkdown(text: string): ReactNode[] {
-  const tokenRegex =
-    /(\*\*[^*]+\*\*|`[^`]+`|\[(?:\\.|[^\]])+\]\(https?:\/\/[^\s)]+(?:\([^\s)]*\)[^\s)]*)*\)|https?:\/\/\S+)/g
-  const nodes: ReactNode[] = []
-  let lastIndex = 0
-  let match: RegExpExecArray | null
+const TRAILING_URL_PUNCTUATION = new Set([')', ',', '.', ';'])
 
-  while ((match = tokenRegex.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      nodes.push(text.slice(lastIndex, match.index))
+function isWhitespace(ch: string): boolean {
+  return ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r' || ch === '\f' || ch === '\v'
+}
+
+type ParsedLink =
+  | { matched: true; label: string; url: string; end: number }
+  | { matched: false; failedLabelEnd: number }
+
+function tryParseMarkdownLink(text: string, start: number): ParsedLink {
+  let i = start + 1
+  while (i < text.length) {
+    if (text[i] === '\\' && i + 1 < text.length) {
+      i += 2
+      continue
     }
-    const token = match[0]
-    if (token.startsWith('**') && token.endsWith('**')) {
-      nodes.push(
-        <strong key={match.index} className="font-semibold text-fg">
-          {unescapeMarkdownText(token.slice(2, -2))}
-        </strong>,
-      )
-    } else if (token.startsWith('`') && token.endsWith('`')) {
-      nodes.push(
-        <code
-          key={match.index}
-          className="gh-mono rounded border border-border-muted bg-subtle px-1 py-0.5 text-[12px] text-fg"
-        >
-          {token.slice(1, -1)}
-        </code>,
-      )
-    } else if (token.startsWith('[')) {
-      const linkMatch = /^\[((?:\\.|[^\]])+)\]\((https?:\/\/[^\s)]+(?:\([^\s)]*\)[^\s)]*)*)\)$/.exec(
-        token,
-      )
-      if (linkMatch) {
+    if (text[i] === ']') {
+      break
+    }
+    i++
+  }
+
+  if (i >= text.length || text[i] !== ']') {
+    return { matched: false, failedLabelEnd: text.length }
+  }
+  if (i === start + 1 || text[i + 1] !== '(') {
+    return { matched: false, failedLabelEnd: i }
+  }
+
+  const urlStart = i + 2
+  const protoLen = text.startsWith('https://', urlStart)
+    ? 8
+    : text.startsWith('http://', urlStart)
+      ? 7
+      : 0
+  if (protoLen === 0) {
+    return { matched: false, failedLabelEnd: i }
+  }
+
+  let k = urlStart + protoLen
+  let sawUrlBody = false
+  while (k < text.length && !isWhitespace(text[k])) {
+    if (text[k] === ')') {
+      if (!sawUrlBody) {
+        return { matched: false, failedLabelEnd: i }
+      }
+      return {
+        matched: true,
+        label: text.slice(start + 1, i),
+        url: text.slice(urlStart, k),
+        end: k + 1,
+      }
+    }
+    if (text[k] === '(') {
+      sawUrlBody = true
+      k++
+      while (k < text.length && !isWhitespace(text[k]) && text[k] !== ')' && text[k] !== '(') {
+        k++
+      }
+      if (k >= text.length || text[k] !== ')') {
+        return { matched: false, failedLabelEnd: i }
+      }
+      k++
+      continue
+    }
+    sawUrlBody = true
+    k++
+  }
+
+  return { matched: false, failedLabelEnd: i }
+}
+
+function renderInlineMarkdown(text: string): ReactNode[] {
+  const nodes: ReactNode[] = []
+  let plainStart = 0
+  let i = 0
+  let linkFailUntil = -1
+  let noMoreBackticks = false
+
+  const flushPlain = (end: number) => {
+    if (end > plainStart) {
+      nodes.push(text.slice(plainStart, end))
+    }
+  }
+
+  while (i < text.length) {
+    if (text[i] === '*' && text[i + 1] === '*') {
+      let j = i + 2
+      while (j < text.length && text[j] !== '*') {
+        j++
+      }
+      if (j > i + 2 && text.startsWith('**', j)) {
+        flushPlain(i)
+        nodes.push(
+          <strong key={i} className="font-semibold text-fg">
+            {unescapeMarkdownText(text.slice(i + 2, j))}
+          </strong>,
+        )
+        i = j + 2
+        plainStart = i
+        continue
+      }
+      if (j > i + 2) {
+        i = j + 1
+        continue
+      }
+    } else if (text[i] === '`' && !noMoreBackticks) {
+      const close = text.indexOf('`', i + 1)
+      if (close > i + 1) {
+        flushPlain(i)
+        nodes.push(
+          <code
+            key={i}
+            className="gh-mono rounded border border-border-muted bg-subtle px-1 py-0.5 text-[12px] text-fg"
+          >
+            {text.slice(i + 1, close)}
+          </code>,
+        )
+        i = close + 1
+        plainStart = i
+        continue
+      }
+      if (close === -1) {
+        noMoreBackticks = true
+      }
+    } else if (text[i] === '[' && i > linkFailUntil) {
+      const parsed = tryParseMarkdownLink(text, i)
+      if (parsed.matched) {
+        flushPlain(i)
         nodes.push(
           <a
-            key={match.index}
-            href={linkMatch[2]}
+            key={i}
+            href={parsed.url}
             target="_blank"
             rel="noreferrer"
             className="text-accent hover:underline"
           >
-            {unescapeMarkdownText(linkMatch[1])}
+            {unescapeMarkdownText(parsed.label)}
           </a>,
         )
-      } else {
-        nodes.push(token)
+        i = parsed.end
+        plainStart = i
+        continue
       }
-    } else {
-      const trimmedUrl = token.replace(/[),.;]+$/, '')
-      const trailing = token.slice(trimmedUrl.length)
-      nodes.push(
-        <Fragment key={match.index}>
-          <a
-            href={trimmedUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="break-all text-accent hover:underline"
-          >
-            {trimmedUrl}
-          </a>
-          {trailing}
-        </Fragment>,
-      )
+      linkFailUntil = parsed.failedLabelEnd
+    } else if (text[i] === 'h') {
+      const protoLen = text.startsWith('https://', i) ? 8 : text.startsWith('http://', i) ? 7 : 0
+      if (protoLen > 0) {
+        let end = i + protoLen
+        while (end < text.length && !isWhitespace(text[end])) {
+          end++
+        }
+        if (end > i + protoLen) {
+          flushPlain(i)
+          let trimEnd = end
+          while (trimEnd > i + protoLen && TRAILING_URL_PUNCTUATION.has(text[trimEnd - 1])) {
+            trimEnd--
+          }
+          const trimmedUrl = text.slice(i, trimEnd)
+          const trailing = text.slice(trimEnd, end)
+          nodes.push(
+            <Fragment key={i}>
+              <a
+                href={trimmedUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="break-all text-accent hover:underline"
+              >
+                {trimmedUrl}
+              </a>
+              {trailing}
+            </Fragment>,
+          )
+          i = end
+          plainStart = end
+          continue
+        }
+      }
     }
-    lastIndex = tokenRegex.lastIndex
+
+    i++
   }
 
-  if (lastIndex < text.length) {
-    nodes.push(text.slice(lastIndex))
-  }
-
+  flushPlain(text.length)
   return nodes
 }
 
