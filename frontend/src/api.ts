@@ -77,6 +77,15 @@ export interface TelegramLink {
   deepLink: string
 }
 
+export interface RepoEventItem {
+  id: number
+  eventType: string
+  externalId: string
+  title: string
+  url: string
+  publishedAt: string
+}
+
 async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getToken()
   const headers = new Headers(init.headers)
@@ -141,6 +150,8 @@ export const api = {
     }),
   deleteSubscription: (id: number) =>
     apiFetch<void>(`/api/subscriptions/${id}`, { method: 'DELETE' }),
+  listRepoEvents: (id: number) =>
+    apiFetch<RepoEventItem[]>(`/api/subscriptions/${id}/events`),
   listStarredRepos: () => apiFetch<StarredRepo[]>('/api/github/stars'),
   triggerSync: () =>
     apiFetch<{ reposProcessed: number; newEventsCount: number; rateLimited: boolean }>(

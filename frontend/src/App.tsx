@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, clearToken, getToken, setToken, User } from './api'
 import { LandingPage } from './components/LandingPage'
-import { Route, SectionLabel, useTheme } from './components/Layout'
+import { Route, useTheme } from './components/Layout'
 import { DigestsPage } from './components/DigestsPage'
 import { ReposPage } from './components/ReposPage'
 import { SettingsPage } from './components/SettingsPage'
@@ -94,11 +94,13 @@ export default function App() {
   if (route === '/auth/callback' || (!authChecked && getToken())) {
     return (
       <div className="bg-canvas min-h-screen flex flex-col items-center justify-center gap-4 px-6">
-        <div className="ch-card-elevated max-w-md w-full p-8 text-center space-y-3">
-          <SectionLabel accentDot>Authenticating</SectionLabel>
-          <p className="ch-heading-3 text-ink">Signing you in with GitHub…</p>
-          <p className="text-[14px] text-mute">
-            Verifying your OAuth session and loading your followed repositories.
+        <div className="gh-box max-w-md w-full p-6 text-center space-y-2.5">
+          <div className="gh-mono text-[11px] font-semibold uppercase tracking-wider text-accent">
+            GitHub OAuth
+          </div>
+          <p className="text-[18px] font-semibold text-fg">Signing you in with GitHub…</p>
+          <p className="text-[13px] text-fg-muted">
+            Exchanging your authorization code and loading your workspace.
           </p>
         </div>
       </div>

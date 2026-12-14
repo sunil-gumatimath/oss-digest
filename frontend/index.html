@@ -4,15 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#ffffff" />
-    <meta name="description" content="Follow public GitHub repositories and receive concise, scheduled digests of releases, pull requests, issues, and security advisories." />
-    <link rel="icon" type="image/svg+xml" href="/logo.svg" />
-    <title>OSS Digest — Open source, in focus</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;600;700&display=swap"
-      rel="stylesheet"
+    <meta
+      name="description"
+      content="Follow public GitHub repositories and receive concise daily or weekly briefings of releases, pull requests, issues, and security advisories."
     />
+    <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+    <title>OSS Digest — GitHub Release &amp; Activity Briefings</title>
     <script>
       (function () {
         var stored = null;
@@ -20,15 +17,17 @@
           stored = localStorage.getItem('oss_digest_theme');
         } catch (e) {}
         var theme = stored === 'dark' ? 'dark' : 'light';
+        var root = document.documentElement;
         if (theme === 'dark') {
-          document.documentElement.classList.add('dark');
+          root.classList.add('dark');
+          document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#010409');
         } else {
-          document.documentElement.classList.remove('dark');
+          root.classList.remove('dark');
         }
       })();
     </script>
   </head>
-  <body class="bg-canvas text-ink flex min-h-full flex-col antialiased selection:bg-[var(--primary)] selection:text-[var(--on-primary)]">
+  <body class="bg-canvas text-fg flex min-h-full flex-col antialiased selection:bg-[var(--accent-subtle)] selection:text-[var(--fg-default)]">
     <div id="root" class="flex min-h-full flex-1 flex-col"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

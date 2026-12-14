@@ -1,7 +1,132 @@
-import { useEffect, useState } from 'react'
+import { Fragment, ReactNode, useEffect, useState } from 'react'
 import { api, DigestEntry, Subscription, User } from '../api'
-import { ArrowRightIcon } from './Icons'
-import { ErrorBanner, formatDate, repoMonogram, Route, WorkspaceFrame } from './Layout'
+import { ExternalLinkIcon, InboxIcon, RepoIcon, SearchIcon, SyncIcon } from './Icons'
+import {
+  ErrorBanner,
+  EventTypeBadge,
+  formatDate,
+  NoticeBanner,
+  Route,
+  WorkspaceFrame,
+} from './Layout'
+
+function renderInlineMarkdown(text: string): ReactNode[] {
+  const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^)]+\)|https?:\/\/\S+)/g
+  const nodes: ReactNode[] = []
+  let lastIndex = 0
+  let match: RegExpExecArray | null
+
+  while ((match = tokenRegex.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(text.slice(lastIndex, match.index))
+    }
+    const token = match[0]
+    if (token.startsWith('**') && token.endsWith('**')) {
+      nodes.push(
+        <strong key={match.index} className="font-semibold text-fg">
+          {token.slice(2, -2)}
+        </strong>,
+      )
+    } else if (token.startsWith('`') && token.endsWith('`')) {
+      nodes.push(
+        <code
+          key={match.index}
+          className="gh-mono rounded border border-border-muted bg-subtle px-1 py-0.5 text-[12px] text-fg"
+        >
+          {token.slice(1, -1)}
+        </code>,
+      )
+    } else if (token.startsWith('[')) {
+      const linkMatch = /^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/.exec(token)
+      if (linkMatch) {
+        nodes.push(
+          <a
+            key={match.index}
+            href={linkMatch[2]}
+            target="_blank"
+            rel="noreferrer"
+            className="text-accent hover:underline"
+          >
+            {linkMatch[1]}
+          </a>,
+        )
+      } else {
+        nodes.push(token)
+      }
+    } else {
+      const trimmedUrl = token.replace(/[),.;]+$/, '')
+      const trailing = token.slice(trimmedUrl.length)
+      nodes.push(
+        <Fragment key={match.index}>
+          <a
+            href={trimmedUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="break-all text-accent hover:underline"
+          >
+            {trimmedUrl}
+          </a>
+          {trailing}
+        </Fragment>,
+      )
+    }
+    lastIndex = tokenRegex.lastIndex
+  }
+
+  if (lastIndex < text.length) {
+    nodes.push(text.slice(lastIndex))
+  }
+
+  return nodes
+}
+
+function MarkdownSummary({ markdown }: { markdown: string }) {
+  const lines = markdown
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+
+  if (lines.length === 0) return null
+
+  const blocks: ReactNode[] = []
+  let bullets: string[] = []
+
+  const flushBullets = (keyPrefix: number) => {
+    if (bullets.length === 0) return
+    blocks.push(
+      <ul key={`ul-${keyPrefix}`} className="space-y-1.5 pl-4 list-disc text-[13px] leading-relaxed text-fg">
+        {bullets.map((item, idx) => (
+          <li key={idx}>{renderInlineMarkdown(item)}</li>
+        ))}
+      </ul>,
+    )
+    bullets = []
+  }
+
+  lines.forEach((line, idx) => {
+    if (/^[-*]\s+/.test(line)) {
+      bullets.push(line.replace(/^[-*]\s+/, ''))
+    } else if (/^#{1,3}\s+/.test(line)) {
+      flushBullets(idx)
+      blocks.push(
+        <h3 key={`h-${idx}`} className="text-[13px] font-semibold text-fg">
+          {renderInlineMarkdown(line.replace(/^#{1,3}\s+/, ''))}
+        </h3>,
+      )
+    } else {
+      flushBullets(idx)
+      blocks.push(
+        <p key={`p-${idx}`} className="text-[13px] leading-relaxed text-fg-muted">
+          {renderInlineMarkdown(line)}
+        </p>,
+      )
+    }
+  })
+
+  flushBullets(lines.length)
+
+  return <div className="space-y-2.5">{blocks}</div>
+}
 
 export function DigestsPage({
   user,
@@ -20,14 +145,19 @@ export function DigestsPage({
   const [repos, setRepos] = useState<Subscription[]>([])
   const [selectedRepo, setSelectedRepo] = useState('')
   const [periodFilter, setPeriodFilter] = useState<'ALL' | 'WEEKLY' | 'DAILY'>('ALL')
+  const [generatePeriod, setGeneratePeriod] = useState<'DAILY' | 'WEEKLY'>(
+    user.digestFrequency === 'DAILY' ? 'DAILY' : 'WEEKLY',
+  )
+  const [searchQuery, setSearchQuery] = useState('')
   const [loading, setLoading] = useState(true)
   const [generating, setGenerating] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const loadDigests = (repoFilter: string) => {
     setError(null)
     setLoading(true)
-    api
+    return api
       .listDigests(repoFilter || undefined)
       .then(setDigests)
       .catch((err: Error) => setError(err.message))
@@ -46,15 +176,37 @@ export function DigestsPage({
 
   const handleGenerate = async () => {
     setError(null)
+    setNotice(null)
     setGenerating(true)
     try {
-      const requestedPeriod = user.digestFrequency === 'DAILY' ? 'DAILY' : 'WEEKLY'
-      const generated = await api.generateDigests(requestedPeriod)
-      setDigests(
-        selectedRepo
-          ? generated.filter((d) => d.repoFullName.toLowerCase() === selectedRepo.toLowerCase())
-          : generated,
+      const generated = await api.generateDigests(generatePeriod)
+      const persisted = await api.listDigests(selectedRepo || undefined)
+      const scopedGenerated = selectedRepo
+        ? generated.filter((d) => d.repoFullName.toLowerCase() === selectedRepo.toLowerCase())
+        : generated
+
+      const merged = [...scopedGenerated]
+      const seen = new Set(
+        scopedGenerated.map((d) => `${d.repoFullName.toLowerCase()}|${d.periodType}|${d.periodStart}`),
       )
+      for (const entry of persisted) {
+        const key = `${entry.repoFullName.toLowerCase()}|${entry.periodType}|${entry.periodStart}`
+        if (!seen.has(key)) {
+          seen.add(key)
+          merged.push(entry)
+        }
+      }
+      setDigests(merged)
+
+      if (generated.length === 0) {
+        setNotice(
+          `No qualifying new activity found for active repositories in the current ${generatePeriod.toLowerCase()} window. Try running "Sync now" on the Repositories tab first.`,
+        )
+      } else {
+        setNotice(
+          `Generated ${generated.length} ${generatePeriod.toLowerCase()} digest dispatch(es).`,
+        )
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to generate digests')
     } finally {
@@ -62,9 +214,19 @@ export function DigestsPage({
     }
   }
 
-  const visibleDigests = digests.filter((d) =>
-    periodFilter === 'ALL' ? true : d.periodType === periodFilter,
-  )
+  const visibleDigests = digests.filter((d) => {
+    if (periodFilter !== 'ALL' && d.periodType !== periodFilter) return false
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return true
+    return (
+      d.repoFullName.toLowerCase().includes(q) ||
+      d.summaryMarkdown.toLowerCase().includes(q) ||
+      d.highlights.some((h) => h.title.toLowerCase().includes(q))
+    )
+  })
+
+  const weeklyCount = digests.filter((d) => d.periodType === 'WEEKLY').length
+  const dailyCount = digests.filter((d) => d.periodType === 'DAILY').length
 
   return (
     <WorkspaceFrame
@@ -74,246 +236,232 @@ export function DigestsPage({
       onLogout={onLogout}
       theme={theme}
       onToggleTheme={onToggleTheme}
-      eyebrow="Archive"
-      title="Digest dispatches"
-      subtitle="Curated summaries of tagged releases, notable pull requests, high-signal issues, and security advisories."
+      repoCount={repos.length > 0 ? repos.length : undefined}
+      title="Digest archive"
+      description="Browse generated summaries across your followed repositories or trigger an on-demand digest."
       headerActions={
-        <button
-          type="button"
-          onClick={handleGenerate}
-          disabled={generating}
-          aria-busy={generating}
-          className="ch-btn-on-blue-outline"
-        >
-          <span>
-            {generating
-              ? 'Generating…'
-              : `Generate ${user.digestFrequency === 'DAILY' ? 'Daily' : 'Weekly'} Digest`}
-          </span>
-          <ArrowRightIcon className="size-4" />
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            className="inline-flex rounded-[6px] border border-border bg-subtle p-0.5"
+            role="group"
+            aria-label="Digest generation window"
+          >
+            {(['WEEKLY', 'DAILY'] as const).map((period) => {
+              const active = generatePeriod === period
+              return (
+                <button
+                  key={period}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setGeneratePeriod(period)}
+                  className={`rounded-[4px] px-2.5 py-1 text-[12px] font-medium transition-colors cursor-pointer ${
+                    active ? 'bg-canvas text-fg shadow-xs' : 'text-fg-muted hover:text-fg'
+                  }`}
+                >
+                  {period === 'WEEKLY' ? 'Weekly' : 'Daily'}
+                </button>
+              )
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleGenerate}
+            disabled={generating}
+            aria-busy={generating}
+            className="gh-btn-primary"
+          >
+            <SyncIcon className={`size-3.5 ${generating ? 'animate-spin' : ''}`} />
+            <span>
+              {generating
+                ? 'Generating…'
+                : `Generate ${generatePeriod === 'DAILY' ? 'Daily' : 'Weekly'} Digest`}
+            </span>
+          </button>
+        </div>
       }
     >
-      <div className="space-y-6">
-        {error && <ErrorBanner message={error} />}
+      <div className="space-y-4">
+        {notice && <NoticeBanner message={notice} onDismiss={() => setNotice(null)} />}
+        {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Main Digest Statements */}
-          <div className="lg:col-span-8 space-y-4">
-            {!loading && digests.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline">
-                <div
-                  className="flex items-center gap-1"
-                  role="group"
-                  aria-label="Digest cadence filter"
+        {/* Filter Bar */}
+        <div className="gh-box p-3 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div
+            className="flex flex-wrap items-center gap-1"
+            role="group"
+            aria-label="Digest cadence filter"
+          >
+            {(
+              [
+                ['ALL', 'All dispatches', digests.length],
+                ['WEEKLY', 'Weekly', weeklyCount],
+                ['DAILY', 'Daily', dailyCount],
+              ] as const
+            ).map(([period, label, count]) => {
+              const active = periodFilter === period
+              return (
+                <button
+                  key={period}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setPeriodFilter(period)}
+                  className={`inline-flex items-center gap-1.5 rounded-[6px] px-2.5 py-1 text-[13px] transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-subtle font-semibold text-fg border border-border'
+                      : 'text-fg-muted hover:text-fg hover:bg-hover border border-transparent'
+                  }`}
                 >
-                  {(['ALL', 'WEEKLY', 'DAILY'] as const).map((period) => {
-                    const isActive = periodFilter === period
-                    return (
-                      <button
-                        key={period}
-                        type="button"
-                        aria-pressed={isActive}
-                        onClick={() => setPeriodFilter(period)}
-                        className={`relative px-4 py-2.5 text-[14px] transition-colors cursor-pointer ${
-                          isActive ? 'font-semibold text-primary' : 'text-ink hover:text-primary'
-                        }`}
-                      >
-                        {period === 'ALL' ? 'All periods' : period === 'WEEKLY' ? 'Weekly' : 'Daily'}
-                        {isActive && (
-                          <span
-                            aria-hidden="true"
-                            className="absolute inset-x-0 bottom-0 h-[2px] bg-primary"
-                          />
-                        )}
-                      </button>
-                    )
-                  })}
-                </div>
-                <span className="ch-tabular pb-2 text-[12px] font-semibold text-mute">
-                  {visibleDigests.length} dispatch{visibleDigests.length === 1 ? '' : 'es'}
-                </span>
-              </div>
-            )}
+                  <span>{label}</span>
+                  <span className="gh-counter">{count}</span>
+                </button>
+              )
+            })}
+          </div>
 
-            {loading ? (
-              <div role="status" aria-live="polite" className="ch-card p-8 text-[14px] text-mute">
-                Loading digests…
-              </div>
-            ) : visibleDigests.length === 0 ? (
-              <div className="ch-empty-state text-center space-y-3">
-                <h2 className="ch-heading-4 text-ink">
-                  {digests.length === 0
-                    ? selectedRepo
-                      ? `No digests for ${selectedRepo}`
-                      : 'No digests yet'
-                    : 'No digests match these filters'}
-                </h2>
-                <p className="mx-auto max-w-lg text-[14px] leading-relaxed text-slate">
-                  {digests.length === 0
-                    ? selectedRepo
-                      ? 'Try another repository or clear the repository filter to see your full archive.'
-                      : 'Sync your followed repositories, then generate a digest to start your archive.'
-                    : 'Choose a different repository or period to see more dispatches.'}
-                </p>
-                {digests.length === 0 && !selectedRepo && (
-                  <div className="pt-2">
-                    <button
-                      type="button"
-                      onClick={() => onNavigate('/repos')}
-                      className="ch-btn-secondary"
-                    >
-                      View repositories
-                    </button>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {visibleDigests.map((digest, index) => (
-                  <article
-                    key={digest.id}
-                    className={`${
-                      index === 0 ? 'ch-card-elevated' : 'ch-card'
-                    } p-5 sm:p-6 space-y-4`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline pb-3.5">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-[12px] font-bold text-white">
-                          {repoMonogram(digest.repoFullName)}
-                        </div>
-                        <a
-                          href={`https://github.com/${digest.repoFullName}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="ch-heading-4 min-w-0 break-all text-primary hover:underline"
-                        >
-                          {digest.repoFullName}
-                        </a>
-                      </div>
-                      <span className="ch-eyebrow ch-tabular rounded-[4px] border border-hairline px-2.5 py-1 text-charcoal">
-                        {digest.periodType === 'WEEKLY' ? 'Weekly' : 'Daily'} ·{' '}
-                        {formatDate(digest.periodStart)} – {formatDate(digest.periodEnd)}
-                      </span>
-                    </div>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <select
+              id="digest-repo-filter"
+              aria-label="Filter digests by repository"
+              value={selectedRepo}
+              onChange={(e) => handleFilterChange(e.target.value)}
+              className="gh-select sm:w-56"
+            >
+              <option value="">All repositories</option>
+              {repos.map((r) => (
+                <option key={r.id} value={r.fullName}>
+                  {r.fullName}
+                </option>
+              ))}
+            </select>
 
-                    {digest.highlights.length > 0 ? (
-                      <ul className="divide-y divide-hairline-soft">
-                        {digest.highlights.map((item, idx) => {
-                          const upperType = item.eventType.toUpperCase()
-                          const typeColor =
-                            upperType.includes('SECURITY') || upperType.includes('CVE')
-                              ? 'text-alert'
-                              : upperType.includes('RELEASE')
-                                ? 'text-open-green'
-                                : 'text-secondary'
-                          return (
-                            <li
-                              key={idx}
-                              className="flex flex-col justify-between gap-2 py-2.5 first:pt-0.5 last:pb-0.5 sm:flex-row sm:items-center sm:gap-4"
-                            >
-                              <div className="flex min-w-0 items-start gap-3">
-                                <span className={`ch-eyebrow mt-0.5 shrink-0 ${typeColor}`}>
-                                  {item.eventType}
-                                </span>
-                                <a
-                                  href={item.url}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="min-w-0 break-words text-[14px] leading-relaxed text-link-deep hover:underline"
-                                >
-                                  {item.title}
-                                </a>
-                              </div>
-                              {item.publishedAt && (
-                                <time className="ch-tabular shrink-0 text-[12px] text-mute">
-                                  {formatDate(item.publishedAt)}
-                                </time>
-                              )}
-                            </li>
-                          )
-                        })}
-                      </ul>
-                    ) : (
-                      <pre className="whitespace-pre-wrap break-words font-sans text-[14px] leading-relaxed text-slate">
-                        {digest.summaryMarkdown}
-                      </pre>
-                    )}
-                  </article>
-                ))}
+            <div className="relative sm:w-60">
+              <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-fg-subtle" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search dispatches..."
+                aria-label="Search dispatches"
+                className="gh-input !pl-8 !text-[13px]"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Digest Feed */}
+        {loading ? (
+          <div role="status" aria-live="polite" className="gh-box p-8 text-center text-[13px] text-fg-muted">
+            Loading digest archive…
+          </div>
+        ) : visibleDigests.length === 0 ? (
+          <div className="gh-blankslate space-y-2.5">
+            <InboxIcon className="mx-auto size-6 text-fg-muted" />
+            <h2 className="text-[15px] font-semibold text-fg">
+              {digests.length === 0
+                ? selectedRepo
+                  ? `No digests archived for ${selectedRepo}`
+                  : 'No digests generated yet'
+                : 'No digests match your filters'}
+            </h2>
+            <p className="mx-auto max-w-md text-[13px] text-fg-muted">
+              {digests.length === 0
+                ? selectedRepo
+                  ? 'Clear the repository filter or sync new events on the Repositories tab first.'
+                  : 'Follow repositories, run Sync now, then click Generate Digest above to build your first briefing.'
+                : 'Try clearing the search query or switching cadence filters.'}
+            </p>
+            {digests.length === 0 && !selectedRepo && (
+              <div className="pt-2">
+                <button type="button" onClick={() => onNavigate('/repos')} className="gh-btn">
+                  <RepoIcon className="size-4" />
+                  <span>Go to Repositories</span>
+                </button>
               </div>
             )}
           </div>
-
-          {/* Right Filter & Summary Rail */}
-          <aside className="lg:col-span-4 space-y-5">
-            <div className="ch-card-elevated p-5 sm:p-6 space-y-4">
-              <div className="border-b border-hairline-soft pb-3">
-                <h2 className="ch-heading-4 text-primary">Filter &amp; Dispatch</h2>
-              </div>
-
-              <div className="space-y-1">
-                <label
-                  htmlFor="digest-repo-filter"
-                  className="block text-[13px] font-semibold text-ink-true"
-                >
-                  Repository
-                </label>
-                <select
-                  id="digest-repo-filter"
-                  aria-label="Filter digests by repository"
-                  value={selectedRepo}
-                  onChange={(e) => handleFilterChange(e.target.value)}
-                  className="ch-select"
-                >
-                  <option value="">All repositories</option>
-                  {repos.map((r) => (
-                    <option key={r.id} value={r.fullName}>
-                      {r.fullName}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleGenerate}
-                disabled={generating}
-                aria-busy={generating}
-                className="ch-btn-primary w-full"
+        ) : (
+          <div className="space-y-4">
+            {visibleDigests.map((digest) => (
+              <article
+                key={`${digest.id}-${digest.repoFullName}-${digest.periodType}-${digest.periodStart}`}
+                className="gh-box overflow-hidden"
               >
-                <span>
-                  {generating
-                    ? 'Generating…'
-                    : `Generate ${user.digestFrequency === 'DAILY' ? 'Daily' : 'Weekly'} Digest`}
-                </span>
-                <ArrowRightIcon className="size-4" />
-              </button>
-            </div>
+                <div className="gh-box-header flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <RepoIcon className="size-4 shrink-0 text-fg-muted" />
+                    <a
+                      href={`https://github.com/${digest.repoFullName}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="gh-mono inline-flex items-center gap-1 text-[14px] font-semibold text-accent hover:underline break-all"
+                    >
+                      <span>{digest.repoFullName}</span>
+                      <ExternalLinkIcon className="size-3 shrink-0 text-fg-subtle" />
+                    </a>
+                    <span
+                      className={`gh-label ${
+                        digest.periodType === 'WEEKLY' ? 'gh-label-done' : 'gh-label-accent'
+                      }`}
+                    >
+                      {digest.periodType === 'WEEKLY' ? 'Weekly' : 'Daily'}
+                    </span>
+                  </div>
 
-            <div className="ch-card p-5 space-y-3">
-              <div className="ch-eyebrow text-mute">Archive Summary</div>
-              <div className="divide-y divide-hairline-soft border-t border-hairline-soft text-[13px]">
-                <div className="flex items-center justify-between py-2.5">
-                  <span className="text-slate">Showing</span>
-                  <span className="ch-tabular font-semibold text-primary">
-                    {visibleDigests.length} dispatch{visibleDigests.length === 1 ? '' : 'es'}
-                  </span>
+                  <div className="flex items-center gap-3 text-[12px] text-fg-muted">
+                    <span className="gh-mono">
+                      {formatDate(digest.periodStart)} – {formatDate(digest.periodEnd)}
+                    </span>
+                    {digest.highlights.length > 0 && (
+                      <span className="gh-counter">{digest.highlights.length}</span>
+                    )}
+                  </div>
                 </div>
-                <div className="flex items-center justify-between py-2.5">
-                  <span className="text-slate">Followed repos</span>
-                  <span className="ch-tabular font-semibold text-ink">{repos.length}</span>
+
+                <div className="space-y-4 p-4 sm:p-5">
+                  {digest.summaryMarkdown && (
+                    <div className="rounded-[6px] border border-border-muted bg-subtle/50 p-3.5">
+                      <MarkdownSummary markdown={digest.summaryMarkdown} />
+                    </div>
+                  )}
+
+                  {digest.highlights.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-fg-muted">
+                        Source activity ({digest.highlights.length})
+                      </div>
+                      <ul className="divide-y divide-border-muted rounded-[6px] border border-border-muted">
+                        {digest.highlights.map((item, idx) => (
+                          <li
+                            key={idx}
+                            className="flex flex-col justify-between gap-2 px-3 py-2.5 transition-colors hover:bg-subtle/50 sm:flex-row sm:items-center"
+                          >
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <EventTypeBadge eventType={item.eventType} />
+                              <a
+                                href={item.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="min-w-0 break-words text-[13px] font-medium text-fg hover:text-accent hover:underline"
+                              >
+                                {item.title}
+                              </a>
+                            </div>
+                            {item.publishedAt && (
+                              <time className="gh-tabular shrink-0 text-[12px] text-fg-muted">
+                                {formatDate(item.publishedAt)}
+                              </time>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                 </div>
-                <div className="flex items-center justify-between pt-2.5">
-                  <span className="text-slate">Cadence</span>
-                  <span className="font-semibold text-ink">
-                    {user.digestFrequency === 'DAILY' ? 'Daily' : 'Weekly'}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </aside>
-        </div>
+              </article>
+            ))}
+          </div>
+        )}
       </div>
     </WorkspaceFrame>
   )

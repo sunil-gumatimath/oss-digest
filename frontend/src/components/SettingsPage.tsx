@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react'
 import { api, TelegramLink, User, UserSettings } from '../api'
+import { CheckIcon, ClockIcon, CopyIcon, ExternalLinkIcon, MailIcon, TelegramIcon } from './Icons'
 import { ErrorBanner, NoticeBanner, Route, WorkspaceFrame } from './Layout'
 
 export function SettingsPage({
@@ -28,6 +29,7 @@ export function SettingsPage({
   const [unlinkingTelegram, setUnlinkingTelegram] = useState(false)
   const [confirmUnlinkTelegram, setConfirmUnlinkTelegram] = useState(false)
   const [tgLink, setTgLink] = useState<TelegramLink | null>(null)
+  const [copiedCommand, setCopiedCommand] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [hourError, setHourError] = useState<string | null>(null)
@@ -77,11 +79,19 @@ export function SettingsPage({
         preferredHour,
       })
       setSettings(updated)
-      setNotice('Settings saved.')
+      setNotice('Delivery preferences saved.')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save settings')
     } finally {
       setSaving(false)
+    }
+  }
+
+  const handleDetectTimezone = () => {
+    const detected = Intl.DateTimeFormat().resolvedOptions().timeZone
+    if (detected) {
+      setTimezone(detected)
+      setTimezoneError(null)
     }
   }
 
@@ -92,11 +102,23 @@ export function SettingsPage({
     try {
       const link = await api.createTelegramLink()
       setTgLink(link)
-      setNotice('Telegram link created. Open Telegram and send the command below.')
+      setCopiedCommand(false)
+      setNotice('Telegram link token generated. Send /start to the bot, then click Verify.')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to generate Telegram link')
     } finally {
       setLinkingTelegram(false)
+    }
+  }
+
+  const handleCopyCommand = async () => {
+    if (!tgLink) return
+    try {
+      await navigator.clipboard.writeText(`/start ${tgLink.token}`)
+      setCopiedCommand(true)
+      setTimeout(() => setCopiedCommand(false), 2000)
+    } catch {
+      // ignore clipboard error
     }
   }
 
@@ -108,7 +130,7 @@ export function SettingsPage({
       const updated = await api.verifyTelegramLink()
       setSettings(updated)
       setTgLink(null)
-      setNotice('Telegram connected!')
+      setNotice('Telegram connected.')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Verification failed')
     } finally {
@@ -158,299 +180,350 @@ export function SettingsPage({
       onLogout={onLogout}
       theme={theme}
       onToggleTheme={onToggleTheme}
-      eyebrow="Delivery & Cadence"
-      title="Schedule & channels"
-      subtitle="Configure when and where you receive your curated repository digests."
+      title="Settings"
+      description="Configure digest cadence, timezone, email delivery, and Telegram bot linking."
     >
-      <div className="space-y-6">
-        {notice && <NoticeBanner message={notice} />}
-        {error && <ErrorBanner message={error} />}
+      <div className="space-y-4">
+        {notice && <NoticeBanner message={notice} onDismiss={() => setNotice(null)} />}
+        {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
         {loadingSettings && (
-          <div role="status" aria-live="polite" className="ch-card p-6 text-[14px] text-mute">
-            Loading delivery settings…
+          <div role="status" aria-live="polite" className="gh-box p-6 text-[13px] text-fg-muted">
+            Loading delivery preferences…
           </div>
         )}
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Main Forms */}
+          {/* Left Primary Settings Forms */}
           <div className="lg:col-span-8 space-y-6">
-            <form
-              onSubmit={handleSave}
-              aria-busy={saving}
-              className="ch-card-elevated p-5 sm:p-6 space-y-6"
-            >
-              <div className="border-b border-hairline-soft pb-3">
-                <h2 className="ch-heading-4 text-primary">Schedule &amp; Email Preferences</h2>
+            <form onSubmit={handleSave} aria-busy={saving} className="gh-box overflow-hidden">
+              <div className="gh-box-header flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-[14px] font-semibold text-fg">
+                  <MailIcon className="size-4 text-fg-muted" />
+                  <span>Schedule &amp; Email Delivery</span>
+                </div>
+                <span className="text-[12px] text-fg-muted">Resend API</span>
               </div>
 
-              <div className="space-y-1">
-                <label
-                  htmlFor="delivery-email"
-                  className="block text-[13px] font-semibold text-ink-true"
-                >
-                  Email Address (Resend)
-                </label>
-                <input
-                  id="delivery-email"
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  spellCheck={false}
-                  disabled={loadingSettings || !settings}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@example.com"
-                  className="ch-input"
-                />
-              </div>
-
-              <div className="grid gap-6 sm:grid-cols-3">
-                <div className="space-y-1">
-                  <label
-                    htmlFor="digest-frequency"
-                    className="block text-[13px] font-semibold text-ink-true"
-                  >
-                    Frequency
-                  </label>
-                  <select
-                    id="digest-frequency"
-                    name="digest-frequency"
-                    disabled={loadingSettings || !settings}
-                    value={frequency}
-                    onChange={(e) => setFrequency(e.target.value as 'DAILY' | 'WEEKLY')}
-                    className="ch-select"
-                  >
-                    <option value="DAILY">Daily</option>
-                    <option value="WEEKLY">Weekly (Mondays)</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label
-                    htmlFor="preferred-hour"
-                    className="block text-[13px] font-semibold text-ink-true"
-                  >
-                    Preferred Hour (0–23)
+              <div className="space-y-5 p-5">
+                <div className="space-y-1.5">
+                  <label htmlFor="delivery-email" className="block text-[13px] font-semibold text-fg">
+                    Delivery email address
                   </label>
                   <input
-                    id="preferred-hour"
-                    name="preferred-hour"
-                    type="number"
-                    min={0}
-                    max={23}
-                    required
-                    aria-invalid={hourError ? true : undefined}
-                    disabled={loadingSettings || !settings}
-                    value={hour}
-                    onChange={(e) => {
-                      setHour(e.target.value)
-                      if (hourError) setHourError(null)
-                    }}
-                    className={`ch-input ch-tabular ${hourError ? 'ch-input-error' : ''}`}
-                  />
-                  {hourError && (
-                    <p role="alert" className="pt-1 text-[12px] font-semibold text-error">
-                      {hourError}
-                    </p>
-                  )}
-                </div>
-
-                <div className="space-y-1">
-                  <label
-                    htmlFor="digest-timezone"
-                    className="block text-[13px] font-semibold text-ink-true"
-                  >
-                    Timezone (IANA)
-                  </label>
-                  <input
-                    id="digest-timezone"
-                    name="timezone"
-                    type="text"
-                    autoComplete="off"
+                    id="delivery-email"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
                     spellCheck={false}
-                    list="common-timezones"
-                    aria-invalid={timezoneError ? true : undefined}
                     disabled={loadingSettings || !settings}
-                    required
-                    value={timezone}
-                    onChange={(e) => {
-                      setTimezone(e.target.value)
-                      if (timezoneError) setTimezoneError(null)
-                    }}
-                    placeholder="UTC or Asia/Kolkata"
-                    className={`ch-input ${timezoneError ? 'ch-input-error' : ''}`}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className="gh-input max-w-md"
                   />
-                  {timezoneError && (
-                    <p role="alert" className="pt-1 text-[12px] font-semibold text-error">
-                      {timezoneError}
-                    </p>
-                  )}
-                  <datalist id="common-timezones">
-                    <option value="UTC" />
-                    <option value="Asia/Kolkata" />
-                    <option value="America/Los_Angeles" />
-                    <option value="America/New_York" />
-                    <option value="Europe/London" />
-                  </datalist>
+                  <p className="text-[12px] text-fg-muted">
+                    Leave blank to disable email delivery and use Telegram or the web archive only.
+                  </p>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="digest-frequency"
+                      className="block text-[13px] font-semibold text-fg"
+                    >
+                      Cadence
+                    </label>
+                    <select
+                      id="digest-frequency"
+                      name="digest-frequency"
+                      disabled={loadingSettings || !settings}
+                      value={frequency}
+                      onChange={(e) => setFrequency(e.target.value as 'DAILY' | 'WEEKLY')}
+                      className="gh-select"
+                    >
+                      <option value="DAILY">Daily</option>
+                      <option value="WEEKLY">Weekly (Mondays)</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label htmlFor="preferred-hour" className="block text-[13px] font-semibold text-fg">
+                      Preferred hour (0–23)
+                    </label>
+                    <input
+                      id="preferred-hour"
+                      name="preferred-hour"
+                      type="number"
+                      min={0}
+                      max={23}
+                      required
+                      aria-invalid={hourError ? true : undefined}
+                      disabled={loadingSettings || !settings}
+                      value={hour}
+                      onChange={(e) => {
+                        setHour(e.target.value)
+                        if (hourError) setHourError(null)
+                      }}
+                      className={`gh-input gh-mono ${hourError ? 'gh-input-error' : ''}`}
+                    />
+                    {hourError && (
+                      <p role="alert" className="text-[12px] text-danger">
+                        {hourError}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="digest-timezone"
+                        className="block text-[13px] font-semibold text-fg"
+                      >
+                        Timezone (IANA)
+                      </label>
+                      <button
+                        type="button"
+                        onClick={handleDetectTimezone}
+                        disabled={loadingSettings || !settings}
+                        className="text-[11px] font-medium text-accent hover:underline cursor-pointer"
+                      >
+                        Detect
+                      </button>
+                    </div>
+                    <input
+                      id="digest-timezone"
+                      name="timezone"
+                      type="text"
+                      autoComplete="off"
+                      spellCheck={false}
+                      list="common-timezones"
+                      aria-invalid={timezoneError ? true : undefined}
+                      disabled={loadingSettings || !settings}
+                      required
+                      value={timezone}
+                      onChange={(e) => {
+                        setTimezone(e.target.value)
+                        if (timezoneError) setTimezoneError(null)
+                      }}
+                      placeholder="UTC or Asia/Kolkata"
+                      className={`gh-input gh-mono ${timezoneError ? 'gh-input-error' : ''}`}
+                    />
+                    {timezoneError && (
+                      <p role="alert" className="text-[12px] text-danger">
+                        {timezoneError}
+                      </p>
+                    )}
+                    <datalist id="common-timezones">
+                      <option value="UTC" />
+                      <option value="Asia/Kolkata" />
+                      <option value="America/Los_Angeles" />
+                      <option value="America/New_York" />
+                      <option value="Europe/London" />
+                    </datalist>
+                  </div>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline-soft pt-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-muted bg-subtle px-5 py-3">
                 <button
                   type="button"
                   onClick={handleSendTest}
                   disabled={sendingTest || loadingSettings || !settings}
-                  className="ch-btn-secondary"
+                  className="gh-btn"
                 >
-                  {sendingTest ? 'Sending…' : 'Send Test Digest Now'}
+                  {sendingTest ? 'Sending test…' : 'Send test digest'}
                 </button>
                 <button
                   type="submit"
                   disabled={saving || loadingSettings || !settings}
-                  className="ch-btn-primary"
+                  className="gh-btn-primary"
                 >
-                  {saving ? 'Saving…' : 'Save Settings'}
+                  {saving ? 'Saving…' : 'Save preferences'}
                 </button>
               </div>
             </form>
 
-            <div className="ch-card p-5 sm:p-6 space-y-4">
-              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                <div className="space-y-1">
-                  <h2 className="ch-heading-4 text-primary">Telegram Bot Delivery</h2>
-                  <p className="text-[14px] text-slate">
-                    Receive digests directly in Telegram alongside or instead of email.
-                  </p>
+            {/* Telegram Bot Integration Box */}
+            <div className="gh-box overflow-hidden">
+              <div className="gh-box-header flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-[14px] font-semibold text-fg">
+                  <TelegramIcon className="size-4 text-accent" />
+                  <span>Telegram Bot Delivery</span>
                 </div>
+                <span
+                  className={`gh-label ${
+                    settings?.telegramLinked ? 'gh-label-success' : 'gh-label-neutral'
+                  }`}
+                >
+                  {settings?.telegramLinked ? 'Connected' : 'Not linked'}
+                </span>
+              </div>
 
-                {settings?.telegramLinked ? (
-                  confirmUnlinkTelegram ? (
-                    <div
-                      className="flex flex-wrap items-center gap-2"
-                      role="group"
-                      aria-label="Confirm Telegram disconnect"
-                    >
-                      <span className="text-[13px] text-slate">Disconnect Telegram?</span>
+              <div className="space-y-4 p-5">
+                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                  <p className="text-[13px] text-fg-muted">
+                    Receive your scheduled repository briefings directly in Telegram alongside or
+                    instead of email.
+                  </p>
+
+                  {settings?.telegramLinked ? (
+                    confirmUnlinkTelegram ? (
+                      <div
+                        className="flex flex-wrap items-center gap-1.5 shrink-0"
+                        role="group"
+                        aria-label="Confirm Telegram disconnect"
+                      >
+                        <span className="text-[12px] font-medium text-danger">Disconnect?</span>
+                        <button
+                          type="button"
+                          onClick={handleUnlinkTelegram}
+                          disabled={unlinkingTelegram}
+                          className="gh-btn-danger gh-btn-sm"
+                        >
+                          {unlinkingTelegram ? 'Disconnecting…' : 'Confirm'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmUnlinkTelegram(false)}
+                          disabled={unlinkingTelegram}
+                          className="gh-btn gh-btn-sm"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
                       <button
                         type="button"
-                        onClick={handleUnlinkTelegram}
-                        disabled={unlinkingTelegram}
-                        className="min-h-10 rounded-[4px] border border-alert px-3.5 text-[13px] font-semibold text-alert hover:bg-alert hover:text-white cursor-pointer"
+                        onClick={() => setConfirmUnlinkTelegram(true)}
+                        className="gh-btn-danger shrink-0 self-start"
                       >
-                        {unlinkingTelegram ? 'Disconnecting…' : 'Confirm'}
+                        Disconnect
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmUnlinkTelegram(false)}
-                        disabled={unlinkingTelegram}
-                        className="ch-btn-secondary !min-h-10 !px-3.5 !text-[13px]"
-                      >
-                        Keep connected
-                      </button>
-                    </div>
+                    )
                   ) : (
                     <button
                       type="button"
-                      onClick={() => setConfirmUnlinkTelegram(true)}
-                      className="min-h-10 self-start rounded-[4px] border border-alert px-4 text-[14px] font-semibold text-alert hover:bg-alert hover:text-white cursor-pointer"
+                      onClick={handleCreateTelegramLink}
+                      disabled={linkingTelegram || loadingSettings || !settings}
+                      className="gh-btn-primary shrink-0 self-start"
                     >
-                      Disconnect
+                      <TelegramIcon className="size-3.5" />
+                      <span>{linkingTelegram ? 'Generating…' : 'Connect Telegram'}</span>
                     </button>
-                  )
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleCreateTelegramLink}
-                    disabled={linkingTelegram || loadingSettings || !settings}
-                    className="ch-btn-primary self-start"
-                  >
-                    {linkingTelegram ? 'Creating link…' : 'Connect Telegram'}
-                  </button>
-                )}
-              </div>
+                  )}
+                </div>
 
-              {settings?.telegramLinked && (
-                <div className="ch-eyebrow text-open-green">✓ Telegram is linked and active</div>
-              )}
-
-              {tgLink && (
-                <div className="rounded-[4px] border border-hairline bg-canvas p-4 space-y-4 text-[14px] text-ink">
-                  <div className="space-y-2 break-words">
-                    <p>
+                {tgLink && (
+                  <div className="space-y-3 rounded-[6px] border border-border bg-subtle p-4 text-[13px]">
+                    <p className="text-fg">
                       1. Open{' '}
                       {tgLink.deepLink ? (
                         <a
                           href={tgLink.deepLink}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="font-semibold text-link underline underline-offset-2"
+                          className="inline-flex items-center gap-1 font-semibold text-accent hover:underline"
                         >
-                          the Telegram bot
+                          <span>@{tgLink.botUsername || 'Telegram bot'}</span>
+                          <ExternalLinkIcon className="size-3" />
                         </a>
                       ) : (
                         <span>your Telegram bot</span>
                       )}{' '}
-                      and send{' '}
-                      <code className="break-all rounded-[4px] border border-hairline bg-canvas px-2 py-0.5 text-[13px] font-semibold text-ink">
+                      and press <strong className="text-fg">Start</strong> (or send the command
+                      below):
+                    </p>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-border bg-canvas px-3 py-2">
+                      <code className="gh-mono break-all text-[12px] text-fg">
                         /start {tgLink.token}
                       </code>
-                      .
-                    </p>
+                      <button type="button" onClick={handleCopyCommand} className="gh-btn gh-btn-sm">
+                        {copiedCommand ? (
+                          <>
+                            <CheckIcon className="size-3 text-success" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <CopyIcon className="size-3" />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 pt-1">
+                      <span className="text-[12px] text-fg-muted">
+                        2. After sending the command in Telegram, click Verify:
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleVerifyTelegram}
+                        disabled={verifyingTelegram}
+                        className="gh-btn-primary gh-btn-sm"
+                      >
+                        {verifyingTelegram ? 'Verifying…' : 'Verify connection'}
+                      </button>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleVerifyTelegram}
-                    disabled={verifyingTelegram}
-                    className="ch-btn-primary"
-                  >
-                    {verifyingTelegram ? 'Verifying…' : 'Verify Telegram Connection'}
-                  </button>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </div>
 
-          {/* Right Status & Disclosure Rail */}
-          <aside className="lg:col-span-4 space-y-5">
-            <div className="ch-card p-5 sm:p-6 space-y-3">
-              <div className="ch-eyebrow text-mute">Channel Status</div>
-              <div className="divide-y divide-hairline-soft border-t border-hairline-soft text-[13px]">
-                <div className="flex items-center justify-between gap-2 py-2.5">
-                  <span className="text-slate">Account</span>
-                  <span className="font-semibold text-ink">@{user.username}</span>
+          {/* Right Summary Sidebar */}
+          <aside className="lg:col-span-4 space-y-4">
+            <div className="gh-box overflow-hidden">
+              <div className="gh-box-header flex items-center gap-2 text-[13px] font-semibold text-fg">
+                <ClockIcon className="size-4 text-fg-muted" />
+                <span>Effective Schedule</span>
+              </div>
+
+              <div className="divide-y divide-border-muted px-4 text-[13px]">
+                <div className="flex items-center justify-between gap-2 py-3">
+                  <span className="text-fg-muted">GitHub account</span>
+                  <a
+                    href={`https://github.com/${user.username}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="gh-mono font-medium text-accent hover:underline"
+                  >
+                    @{user.username}
+                  </a>
                 </div>
-                <div className="flex items-center justify-between gap-2 py-2.5">
-                  <span className="text-slate">Email (Resend)</span>
-                  <span className={`ch-eyebrow ${email ? 'text-open-green' : 'text-mute'}`}>
-                    {email ? 'Configured' : 'Unset'}
+                <div className="flex items-center justify-between gap-2 py-3">
+                  <span className="text-fg-muted">Email channel</span>
+                  <span className={`gh-label ${email.trim() ? 'gh-label-success' : 'gh-label-neutral'}`}>
+                    {email.trim() ? 'Configured' : 'Disabled'}
                   </span>
                 </div>
-                <div className="flex items-center justify-between gap-2 py-2.5">
-                  <span className="text-slate">Telegram Bot</span>
+                <div className="flex items-center justify-between gap-2 py-3">
+                  <span className="text-fg-muted">Telegram bot</span>
                   <span
-                    className={`ch-eyebrow ${
-                      settings?.telegramLinked ? 'text-open-green' : 'text-mute'
+                    className={`gh-label ${
+                      settings?.telegramLinked ? 'gh-label-success' : 'gh-label-neutral'
                     }`}
                   >
                     {settings?.telegramLinked ? 'Connected' : 'Not linked'}
                   </span>
                 </div>
-                <div className="flex items-center justify-between gap-2 pt-2.5">
-                  <span className="text-slate">Schedule</span>
-                  <span className="ch-tabular text-right font-semibold text-ink">
-                    {frequency === 'WEEKLY' ? 'Weekly' : 'Daily'} ·{' '}
+                <div className="flex items-center justify-between gap-2 py-3">
+                  <span className="text-fg-muted">Dispatch window</span>
+                  <span className="gh-mono text-right text-[12px] font-medium text-fg">
+                    {frequency === 'WEEKLY' ? 'Mon' : 'Daily'} ·{' '}
                     {hour ? `${hour.padStart(2, '0')}:00` : '--:--'} {timezone}
                   </span>
                 </div>
               </div>
             </div>
 
-            <div className="ch-disclosure-block ch-disclosure space-y-2">
-              <p className="font-bold text-ink">Delivery Disclosure</p>
+            <div className="gh-box bg-subtle/50 p-4 text-[12px] leading-relaxed text-fg-muted space-y-1.5">
+              <div className="font-semibold text-fg">Delivery behavior</div>
               <p>
-                Digests dispatch during the configured preferred hour in your IANA timezone. Use
-                &ldquo;Send Test Digest Now&rdquo; to verify your Email or Telegram channel
-                immediately.
+                Digests run during your configured hour in your IANA timezone. Periods with zero
+                qualifying repository activity are skipped automatically to prevent empty emails.
               </p>
             </div>
           </aside>
