@@ -38,7 +38,7 @@ public class EmailDeliveryService {
         if (!isConfigured()) {
             throw new IllegalStateException("Resend API key is not configured");
         }
-        String subject = "OSS Digest: " + sections.size() + " repository update" + (sections.size() == 1 ? "" : "s");
+        String subject = "RepoWatch: " + sections.size() + " repository update" + (sections.size() == 1 ? "" : "s");
         String html = buildHtml(username, sections);
 
         restClient.post()
@@ -59,8 +59,8 @@ public class EmailDeliveryService {
         StringBuilder sb = new StringBuilder();
         sb.append("""
                 <div style="font-family:Inter,system-ui,-apple-system,sans-serif;max-width:640px;margin:0 auto;padding:32px 24px;background:#0a0a0a;color:#fafafa;border:1px solid rgba(255,255,255,0.13);">
-                  <div style="font-size:10px;letter-spacing:0.12em;text-transform:uppercase;color:#ac8dff;margin-bottom:10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">OSS DIGEST // CURATED TELEMETRY</div>
-                  <h2 style="margin:0 0 8px;font-family:'Space Grotesk',Inter,system-ui,sans-serif;font-weight:500;font-size:26px;letter-spacing:-0.025em;line-height:1.15;color:#fafafa;">Your Open Source <span style="color:#ac8dff;">Digest</span></h2>
+                  <div style="font-size:10px;letter-spacing:0.12em;text-transform:uppercase;color:#ac8dff;margin-bottom:10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">REPOWATCH // CURATED TELEMETRY</div>
+                  <h2 style="margin:0 0 8px;font-family:'Space Grotesk',Inter,system-ui,sans-serif;font-weight:500;font-size:26px;letter-spacing:-0.025em;line-height:1.15;color:#fafafa;">Your RepoWatch <span style="color:#ac8dff;">Digest</span></h2>
                   <p style="margin:0 0 24px;color:#a1a1aa;font-size:14px;line-height:1.6;">Hi @%s, here is the curated signal from your followed repositories:</p>
                 """.formatted(HtmlUtils.htmlEscape(username)));
 
@@ -88,7 +88,7 @@ public class EmailDeliveryService {
         }
 
         sb.append("<p style=\"font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#71717a;margin-top:24px;\">")
-                .append("Manage preferences at <a href=\"").append(HtmlUtils.htmlEscape(frontendUrl)).append("/settings\" style=\"color:#ac8dff;text-decoration:none;\">OSS Digest</a>.")
+                .append("Manage preferences at <a href=\"").append(HtmlUtils.htmlEscape(frontendUrl)).append("/settings\" style=\"color:#ac8dff;text-decoration:none;\">RepoWatch</a>.")
                 .append("</p></div>");
         return sb.toString();
     }

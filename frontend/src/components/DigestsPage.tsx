@@ -5,13 +5,19 @@ import {
   ErrorBanner,
   EventTypeBadge,
   formatDate,
+  formatPeriodRange,
   NoticeBanner,
   Route,
   WorkspaceFrame,
 } from './Layout'
 
+function unescapeMarkdownText(value: string): string {
+  return value.replace(/\\([\\[\]()*_`])/g, '$1')
+}
+
 function renderInlineMarkdown(text: string): ReactNode[] {
-  const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^)]+\)|https?:\/\/\S+)/g
+  const tokenRegex =
+    /(\*\*[^*]+\*\*|`[^`]+`|\[(?:\\.|[^\]])+\]\(https?:\/\/[^\s)]+(?:\([^\s)]*\)[^\s)]*)*\)|https?:\/\/\S+)/g
   const nodes: ReactNode[] = []
   let lastIndex = 0
   let match: RegExpExecArray | null
@@ -24,7 +30,7 @@ function renderInlineMarkdown(text: string): ReactNode[] {
     if (token.startsWith('**') && token.endsWith('**')) {
       nodes.push(
         <strong key={match.index} className="font-semibold text-fg">
-          {token.slice(2, -2)}
+          {unescapeMarkdownText(token.slice(2, -2))}
         </strong>,
       )
     } else if (token.startsWith('`') && token.endsWith('`')) {
@@ -37,7 +43,9 @@ function renderInlineMarkdown(text: string): ReactNode[] {
         </code>,
       )
     } else if (token.startsWith('[')) {
-      const linkMatch = /^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/.exec(token)
+      const linkMatch = /^\[((?:\\.|[^\]])+)\]\((https?:\/\/[^\s)]+(?:\([^\s)]*\)[^\s)]*)*)\)$/.exec(
+        token,
+      )
       if (linkMatch) {
         nodes.push(
           <a
@@ -47,7 +55,7 @@ function renderInlineMarkdown(text: string): ReactNode[] {
             rel="noreferrer"
             className="text-accent hover:underline"
           >
-            {linkMatch[1]}
+            {unescapeMarkdownText(linkMatch[1])}
           </a>,
         )
       } else {
@@ -89,32 +97,56 @@ function MarkdownSummary({ markdown }: { markdown: string }) {
   if (lines.length === 0) return null
 
   const blocks: ReactNode[] = []
-  let bullets: string[] = []
+  let listType: 'ul' | 'ol' | null = null
+  let listItems: string[] = []
 
-  const flushBullets = (keyPrefix: number) => {
-    if (bullets.length === 0) return
-    blocks.push(
-      <ul key={`ul-${keyPrefix}`} className="space-y-1.5 pl-4 list-disc text-[13px] leading-relaxed text-fg">
-        {bullets.map((item, idx) => (
-          <li key={idx}>{renderInlineMarkdown(item)}</li>
-        ))}
-      </ul>,
-    )
-    bullets = []
+  const flushList = (keyPrefix: number) => {
+    if (listItems.length === 0 || !listType) return
+    if (listType === 'ol') {
+      blocks.push(
+        <ol
+          key={`ol-${keyPrefix}`}
+          className="space-y-1.5 pl-4 list-decimal text-[13px] leading-relaxed text-fg"
+        >
+          {listItems.map((item, idx) => (
+            <li key={idx}>{renderInlineMarkdown(item)}</li>
+          ))}
+        </ol>,
+      )
+    } else {
+      blocks.push(
+        <ul
+          key={`ul-${keyPrefix}`}
+          className="space-y-1.5 pl-4 list-disc text-[13px] leading-relaxed text-fg"
+        >
+          {listItems.map((item, idx) => (
+            <li key={idx}>{renderInlineMarkdown(item)}</li>
+          ))}
+        </ul>,
+      )
+    }
+    listItems = []
+    listType = null
   }
 
   lines.forEach((line, idx) => {
     if (/^[-*]\s+/.test(line)) {
-      bullets.push(line.replace(/^[-*]\s+/, ''))
+      if (listType === 'ol') flushList(idx)
+      listType = 'ul'
+      listItems.push(line.replace(/^[-*]\s+/, ''))
+    } else if (/^\d+\.\s+/.test(line)) {
+      if (listType === 'ul') flushList(idx)
+      listType = 'ol'
+      listItems.push(line.replace(/^\d+\.\s+/, ''))
     } else if (/^#{1,3}\s+/.test(line)) {
-      flushBullets(idx)
+      flushList(idx)
       blocks.push(
         <h3 key={`h-${idx}`} className="text-[13px] font-semibold text-fg">
           {renderInlineMarkdown(line.replace(/^#{1,3}\s+/, ''))}
         </h3>,
       )
     } else {
-      flushBullets(idx)
+      flushList(idx)
       blocks.push(
         <p key={`p-${idx}`} className="text-[13px] leading-relaxed text-fg-muted">
           {renderInlineMarkdown(line)}
@@ -123,19 +155,23 @@ function MarkdownSummary({ markdown }: { markdown: string }) {
     }
   })
 
-  flushBullets(lines.length)
+  flushList(lines.length)
 
   return <div className="space-y-2.5">{blocks}</div>
 }
 
 export function DigestsPage({
   user,
+  repoCount,
+  onRepoCountChange,
   onLogout,
   onNavigate,
   theme,
   onToggleTheme,
 }: {
   user: User
+  repoCount?: number
+  onRepoCountChange?: (count: number) => void
   onLogout: () => void
   onNavigate: (route: Route) => void
   theme: 'light' | 'dark'
@@ -154,6 +190,10 @@ export function DigestsPage({
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
+  useEffect(() => {
+    setGeneratePeriod(user.digestFrequency === 'DAILY' ? 'DAILY' : 'WEEKLY')
+  }, [user.digestFrequency])
+
   const loadDigests = (repoFilter: string) => {
     setError(null)
     setLoading(true)
@@ -165,9 +205,17 @@ export function DigestsPage({
   }
 
   useEffect(() => {
-    api.listSubscriptions().then(setRepos).catch(() => {})
+    api
+      .listSubscriptions()
+      .then((subs) => {
+        setRepos(subs)
+        onRepoCountChange?.(subs.length)
+      })
+      .catch((err: Error) => {
+        setError((prev) => prev ?? `Could not load repositories. ${err.message}`)
+      })
     loadDigests('')
-  }, [])
+  }, [onRepoCountChange])
 
   const handleFilterChange = (repo: string) => {
     setSelectedRepo(repo)
@@ -179,32 +227,21 @@ export function DigestsPage({
     setNotice(null)
     setGenerating(true)
     try {
-      const generated = await api.generateDigests(generatePeriod)
+      const generated = await api.generateDigests(generatePeriod, selectedRepo || undefined)
       const persisted = await api.listDigests(selectedRepo || undefined)
-      const scopedGenerated = selectedRepo
-        ? generated.filter((d) => d.repoFullName.toLowerCase() === selectedRepo.toLowerCase())
-        : generated
-
-      const merged = [...scopedGenerated]
-      const seen = new Set(
-        scopedGenerated.map((d) => `${d.repoFullName.toLowerCase()}|${d.periodType}|${d.periodStart}`),
-      )
-      for (const entry of persisted) {
-        const key = `${entry.repoFullName.toLowerCase()}|${entry.periodType}|${entry.periodStart}`
-        if (!seen.has(key)) {
-          seen.add(key)
-          merged.push(entry)
-        }
-      }
-      setDigests(merged)
+      setDigests(persisted)
 
       if (generated.length === 0) {
         setNotice(
-          `No qualifying new activity found for active repositories in the current ${generatePeriod.toLowerCase()} window. Try running "Sync now" on the Repositories tab first.`,
+          selectedRepo
+            ? `No qualifying new activity found for ${selectedRepo} in the current ${generatePeriod.toLowerCase()} window. Try running "Sync now" on the Repositories tab first.`
+            : `No qualifying new activity found for active repositories in the current ${generatePeriod.toLowerCase()} window. Try running "Sync now" on the Repositories tab first.`,
         )
       } else {
         setNotice(
-          `Generated ${generated.length} ${generatePeriod.toLowerCase()} digest dispatch(es).`,
+          selectedRepo
+            ? `Generated ${generated.length} ${generatePeriod.toLowerCase()} digest dispatch(es) for ${selectedRepo}.`
+            : `Generated ${generated.length} ${generatePeriod.toLowerCase()} digest dispatch(es).`,
         )
       }
     } catch (err) {
@@ -236,7 +273,7 @@ export function DigestsPage({
       onLogout={onLogout}
       theme={theme}
       onToggleTheme={onToggleTheme}
-      repoCount={repos.length > 0 ? repos.length : undefined}
+      repoCount={repoCount ?? repos.length}
       title="Digest archive"
       description="Browse generated summaries across your followed repositories or trigger an on-demand digest."
       headerActions={
@@ -371,14 +408,20 @@ export function DigestsPage({
                   : 'Follow repositories, run Sync now, then click Generate Digest above to build your first briefing.'
                 : 'Try clearing the search query or switching cadence filters.'}
             </p>
-            {digests.length === 0 && !selectedRepo && (
+            {digests.length === 0 && selectedRepo ? (
+              <div className="pt-2">
+                <button type="button" onClick={() => handleFilterChange('')} className="gh-btn">
+                  <span>Show all repositories</span>
+                </button>
+              </div>
+            ) : digests.length === 0 && !selectedRepo ? (
               <div className="pt-2">
                 <button type="button" onClick={() => onNavigate('/repos')} className="gh-btn">
                   <RepoIcon className="size-4" />
                   <span>Go to Repositories</span>
                 </button>
               </div>
-            )}
+            ) : null}
           </div>
         ) : (
           <div className="space-y-4">
@@ -410,7 +453,7 @@ export function DigestsPage({
 
                   <div className="flex items-center gap-3 text-[12px] text-fg-muted">
                     <span className="gh-mono">
-                      {formatDate(digest.periodStart)} – {formatDate(digest.periodEnd)}
+                      {formatPeriodRange(digest.periodStart, digest.periodEnd, digest.periodType)}
                     </span>
                     {digest.highlights.length > 0 && (
                       <span className="gh-counter">{digest.highlights.length}</span>

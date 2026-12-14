@@ -1,4 +1,12 @@
 const TOKEN_KEY = 'oss_digest_token'
+const unauthorizedListeners = new Set<() => void>()
+
+export function onUnauthorized(listener: () => void): () => void {
+  unauthorizedListeners.add(listener)
+  return () => {
+    unauthorizedListeners.delete(listener)
+  }
+}
 
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY)
@@ -86,7 +94,18 @@ export interface RepoEventItem {
   publishedAt: string
 }
 
-async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+export interface DeliveryResult {
+  emailSent: boolean
+  telegramSent: boolean
+  message: string
+}
+
+async function apiFetch<T>(
+  path: string,
+  init: RequestInit = {},
+  options: { notifyOnUnauthorized?: boolean } = {},
+): Promise<T> {
+  const { notifyOnUnauthorized = true } = options
   const token = getToken()
   const headers = new Headers(init.headers)
   if (token) {
@@ -99,6 +118,9 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(path, { ...init, headers })
   if (res.status === 401) {
     clearToken()
+    if (notifyOnUnauthorized) {
+      unauthorizedListeners.forEach((listener) => listener())
+    }
     throw new Error('Unauthorized')
   }
   if (!res.ok) {
@@ -119,10 +141,14 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export const api = {
   exchangeAuthCode: (code: string) =>
-    apiFetch<{ token: string }>('/api/auth/exchange', {
-      method: 'POST',
-      body: JSON.stringify({ code }),
-    }),
+    apiFetch<{ token: string }>(
+      '/api/auth/exchange',
+      {
+        method: 'POST',
+        body: JSON.stringify({ code }),
+      },
+      { notifyOnUnauthorized: false },
+    ),
   me: () => apiFetch<User>('/api/me'),
   listSubscriptions: () => apiFetch<Subscription[]>('/api/subscriptions'),
   createSubscription: (repo: string) =>
@@ -162,15 +188,15 @@ export const api = {
     apiFetch<DigestEntry[]>(
       repo ? `/api/digests?repo=${encodeURIComponent(repo)}` : '/api/digests',
     ),
-  generateDigests: (periodType: 'DAILY' | 'WEEKLY' = 'WEEKLY') =>
-    apiFetch<DigestEntry[]>(`/api/digests/generate?periodType=${periodType}`, {
+  generateDigests: (periodType: 'DAILY' | 'WEEKLY' = 'WEEKLY', repo?: string) => {
+    const params = new URLSearchParams({ periodType })
+    if (repo) params.set('repo', repo)
+    return apiFetch<DigestEntry[]>(`/api/digests/generate?${params.toString()}`, {
       method: 'POST',
-    }),
+    })
+  },
   sendTestDigest: () =>
-    apiFetch<{ emailSent: boolean; telegramSent: boolean; message: string }>(
-      '/api/digests/send-test',
-      { method: 'POST' },
-    ),
+    apiFetch<DeliveryResult>('/api/digests/send-test', { method: 'POST' }),
   getSettings: () => apiFetch<UserSettings>('/api/settings'),
   updateSettings: (
     patch: Partial<Pick<UserSettings, 'email' | 'timezone' | 'digestFrequency' | 'preferredHour'>>,

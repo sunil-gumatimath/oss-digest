@@ -1,6 +1,6 @@
-# OSS Digest
+# RepoWatch
 
-OSS Digest is a full-stack service for following public GitHub repositories and generating repository-specific digests of releases, merged pull requests, high-signal issues, and security advisories.
+RepoWatch is a full-stack service for following public GitHub repositories and generating repository-specific digests of releases, merged pull requests, high-signal issues, and security advisories.
 
 The React SPA handles GitHub OAuth login, subscriptions, digest settings, Telegram linking, and the digest archive. The Spring Boot API syncs repository activity, caches period summaries, and delivers digests by email or Telegram.
 

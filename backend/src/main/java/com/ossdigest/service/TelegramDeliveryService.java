@@ -117,8 +117,8 @@ public class TelegramDeliveryService {
 
     public String formatDigestMessage(List<EmailDeliveryService.RepoDigestSection> sections) {
         StringBuilder sb = new StringBuilder();
-        sb.append("<b>OSS Digest</b>\n\n");
-        String truncationNote = "<i>Additional updates available in OSS Digest.</i>";
+        sb.append("<b>RepoWatch</b>\n\n");
+        String truncationNote = "<i>Additional updates available in RepoWatch.</i>";
 
         for (var section : sections) {
             StringBuilder secBuilder = new StringBuilder();

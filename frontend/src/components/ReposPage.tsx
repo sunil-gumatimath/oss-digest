@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react'
+import { FormEvent, useEffect, useRef, useState } from 'react'
 import { api, RepoEventItem, StarredRepo, Subscription, User } from '../api'
 import {
   CheckIcon,
@@ -25,14 +25,29 @@ import {
   WorkspaceFrame,
 } from './Layout'
 
+function normalizeRepoInput(raw: string): string {
+  const trimmed = raw.trim()
+  const ghMatch = /^https?:\/\/(?:www\.)?github\.com\/([^/\s]+)\/([^/\s?#]+)/i.exec(trimmed)
+  if (ghMatch) {
+    return `${ghMatch[1]}/${ghMatch[2].replace(/\.git$/i, '')}`
+  }
+  return trimmed.replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '')
+}
+
+const REPO_SLUG_REGEX = /^[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+$/
+
 export function ReposPage({
   user,
+  repoCount,
+  onRepoCountChange,
   onLogout,
   onNavigate,
   theme,
   onToggleTheme,
 }: {
   user: User
+  repoCount?: number
+  onRepoCountChange?: (count: number) => void
   onLogout: () => void
   onNavigate: (route: Route) => void
   theme: 'light' | 'dark'
@@ -42,6 +57,7 @@ export function ReposPage({
   const [loading, setLoading] = useState(true)
   const [repoInput, setRepoInput] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [busySubIds, setBusySubIds] = useState<Record<number, boolean>>({})
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
@@ -53,59 +69,118 @@ export function ReposPage({
 
   const [expandedEventsId, setExpandedEventsId] = useState<number | null>(null)
   const [eventsBySubId, setEventsBySubId] = useState<Record<number, RepoEventItem[]>>({})
+  const [showAllEventsBySubId, setShowAllEventsBySubId] = useState<Record<number, boolean>>({})
   const [loadingEventsId, setLoadingEventsId] = useState<number | null>(null)
+  const eventsRequestRef = useRef(0)
 
   const [showStars, setShowStars] = useState(false)
   const [stars, setStars] = useState<StarredRepo[]>([])
+  const [starsLoaded, setStarsLoaded] = useState(false)
   const [starQuery, setStarQuery] = useState('')
   const [loadingStars, setLoadingStars] = useState(false)
+  const [followingStarName, setFollowingStarName] = useState<string | null>(null)
+  const [starsError, setStarsError] = useState<string | null>(null)
+  const [starsNotice, setStarsNotice] = useState<string | null>(null)
   const [syncing, setSyncing] = useState(false)
+
+  const starsTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const starFilterInputRef = useRef<HTMLInputElement | null>(null)
+  const prevShowStarsRef = useRef(false)
 
   useEffect(() => {
     api
       .listSubscriptions()
-      .then(setSubscriptions)
+      .then((subs) => {
+        setSubscriptions(subs)
+        onRepoCountChange?.(subs.length)
+      })
       .catch((err: Error) => setError(err.message))
       .finally(() => setLoading(false))
-  }, [])
+  }, [onRepoCountChange])
 
   useEffect(() => {
-    if (!showStars) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowStars(false)
+    if (showStars) {
+      starFilterInputRef.current?.focus()
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') setShowStars(false)
+      }
+      window.addEventListener('keydown', onKeyDown)
+      prevShowStarsRef.current = true
+      return () => window.removeEventListener('keydown', onKeyDown)
+    } else if (prevShowStarsRef.current) {
+      prevShowStarsRef.current = false
+      starsTriggerRef.current?.focus()
     }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
   }, [showStars])
 
-  const followRepo = async (fullName: string): Promise<boolean> => {
-    setError(null)
-    setNotice(null)
-    setSubmitting(true)
+  const setSubBusy = (id: number, busy: boolean) => {
+    setBusySubIds((prev) => {
+      if (busy) return { ...prev, [id]: true }
+      const next = { ...prev }
+      delete next[id]
+      return next
+    })
+  }
+
+  const followRepo = async (fullName: string, fromModal = false): Promise<boolean> => {
+    if (fromModal) {
+      setStarsError(null)
+      setStarsNotice(null)
+      setFollowingStarName(fullName)
+    } else {
+      setError(null)
+      setNotice(null)
+      setSubmitting(true)
+    }
     try {
       const created = await api.createSubscription(fullName)
-      setSubscriptions((prev) => [created, ...prev])
-      setNotice(`Followed ${created.fullName}.`)
+      setSubscriptions((prev) => {
+        const next = [created, ...prev]
+        onRepoCountChange?.(next.length)
+        return next
+      })
+      if (fromModal) {
+        setStarsNotice(`Followed ${created.fullName}.`)
+      } else {
+        setNotice(`Followed ${created.fullName}.`)
+      }
       return true
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to follow repository')
+      const msg = err instanceof Error ? err.message : 'Failed to follow repository'
+      if (fromModal) {
+        setStarsError(msg)
+      } else {
+        setError(msg)
+      }
       return false
     } finally {
-      setSubmitting(false)
+      if (fromModal) {
+        setFollowingStarName(null)
+      } else {
+        setSubmitting(false)
+      }
     }
   }
 
   const handleAddRepo = async (e: FormEvent) => {
     e.preventDefault()
-    if (!repoInput.trim()) return
-    if (await followRepo(repoInput.trim())) setRepoInput('')
+    const normalized = normalizeRepoInput(repoInput)
+    if (!normalized) return
+    if (!REPO_SLUG_REGEX.test(normalized)) {
+      setNotice(null)
+      setError('Enter a valid public repository as owner/name (or paste a GitHub repository URL).')
+      return
+    }
+    if (await followRepo(normalized, false)) setRepoInput('')
   }
 
   const handleToggle = async (
     sub: Subscription,
     field: 'includeReleases' | 'includePrs' | 'includeIssues' | 'includeSecurity' | 'isPaused',
   ) => {
+    if (busySubIds[sub.id]) return
     setError(null)
+    setSubBusy(sub.id, true)
     try {
       const updated = await api.updateSubscription(sub.id, { [field]: !sub[field] })
       setSubscriptions((prev) => prev.map((s) => (s.id === sub.id ? updated : s)))
@@ -115,23 +190,36 @@ export function ReposPage({
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update subscription')
+    } finally {
+      setSubBusy(sub.id, false)
     }
   }
 
   const handleDelete = async (id: number) => {
+    if (busySubIds[id]) return
     setError(null)
+    setSubBusy(id, true)
     try {
       await api.deleteSubscription(id)
-      setSubscriptions((prev) => prev.filter((s) => s.id !== id))
+      setSubscriptions((prev) => {
+        const next = prev.filter((s) => s.id !== id)
+        onRepoCountChange?.(next.length)
+        return next
+      })
       setConfirmUnfollowId(null)
       if (expandedEventsId === id) setExpandedEventsId(null)
+      if (expandedTopicId === id) setExpandedTopicId(null)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to remove subscription')
+    } finally {
+      setSubBusy(id, false)
     }
   }
 
   const handleSaveTopicFilter = async (sub: Subscription, value: string) => {
+    if (busySubIds[sub.id]) return
     setError(null)
+    setSubBusy(sub.id, true)
     try {
       const updated = await api.updateSubscription(sub.id, { topicFilter: value })
       setSubscriptions((prev) => prev.map((s) => (s.id === sub.id ? updated : s)))
@@ -143,7 +231,18 @@ export function ReposPage({
       setExpandedTopicId(null)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save topic filter')
+    } finally {
+      setSubBusy(sub.id, false)
     }
+  }
+
+  const handleCancelTopicFilter = (subId: number) => {
+    setTopicDrafts((prev) => {
+      const next = { ...prev }
+      delete next[subId]
+      return next
+    })
+    setExpandedTopicId(null)
   }
 
   const handleToggleEvents = async (subId: number) => {
@@ -151,31 +250,48 @@ export function ReposPage({
       setExpandedEventsId(null)
       return
     }
+    const requestId = ++eventsRequestRef.current
     setExpandedEventsId(subId)
     setError(null)
     setLoadingEventsId(subId)
     try {
       const events = await api.listRepoEvents(subId)
-      setEventsBySubId((prev) => ({ ...prev, [subId]: events }))
+      if (eventsRequestRef.current === requestId) {
+        setEventsBySubId((prev) => ({ ...prev, [subId]: events }))
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load repository events')
+      if (eventsRequestRef.current === requestId) {
+        setError(err instanceof Error ? err.message : 'Failed to load repository events')
+      }
     } finally {
-      setLoadingEventsId(null)
+      if (eventsRequestRef.current === requestId) {
+        setLoadingEventsId(null)
+      }
     }
   }
 
-  const handleOpenStars = async () => {
-    setShowStars((v) => !v)
-    if (stars.length > 0) return
+  const loadStars = async () => {
+    setStarsError(null)
     setLoadingStars(true)
     try {
       const data = await api.listStarredRepos()
       setStars(data)
+      setStarsLoaded(true)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load GitHub stars')
+      setStarsError(err instanceof Error ? err.message : 'Failed to load GitHub stars')
     } finally {
       setLoadingStars(false)
     }
+  }
+
+  const handleOpenStars = async () => {
+    const nextOpen = !showStars
+    setShowStars(nextOpen)
+    if (!nextOpen) return
+    setStarsError(null)
+    setStarsNotice(null)
+    if (starsLoaded) return
+    await loadStars()
   }
 
   const handleSyncNow = async () => {
@@ -191,6 +307,7 @@ export function ReposPage({
       )
       const updatedSubs = await api.listSubscriptions()
       setSubscriptions(updatedSubs)
+      onRepoCountChange?.(updatedSubs.length)
       if (expandedEventsId !== null) {
         const events = await api.listRepoEvents(expandedEventsId)
         setEventsBySubId((prev) => ({ ...prev, [expandedEventsId]: events }))
@@ -240,7 +357,7 @@ export function ReposPage({
       onLogout={onLogout}
       theme={theme}
       onToggleTheme={onToggleTheme}
-      repoCount={subscriptions.length}
+      repoCount={repoCount ?? subscriptions.length}
       title="Repositories"
       description="Follow public GitHub repositories, choose signal categories, and inspect synced events."
       headerActions={
@@ -256,6 +373,7 @@ export function ReposPage({
             <span>{syncing ? 'Syncing…' : 'Sync now'}</span>
           </button>
           <button
+            ref={starsTriggerRef}
             type="button"
             onClick={handleOpenStars}
             aria-expanded={showStars}
@@ -293,10 +411,12 @@ export function ReposPage({
                 autoComplete="off"
                 spellCheck={false}
                 required
-                pattern="[a-zA-Z0-9._-]+/[a-zA-Z0-9._-]+"
                 value={repoInput}
-                onChange={(e) => setRepoInput(e.target.value)}
-                placeholder="owner/repo — e.g. vercel/next.js or spring-projects/spring-boot"
+                onChange={(e) => {
+                  setRepoInput(e.target.value)
+                  if (error) setError(null)
+                }}
+                placeholder="owner/repo or GitHub URL — e.g. vercel/next.js"
                 className="gh-input gh-mono !h-9 !pl-9"
               />
             </div>
@@ -389,9 +509,12 @@ export function ReposPage({
           ) : (
             <ul className="divide-y divide-border-muted">
               {filteredSubscriptions.map((sub) => {
+                const isBusy = Boolean(busySubIds[sub.id])
                 const topicOpen = expandedTopicId === sub.id
                 const eventsOpen = expandedEventsId === sub.id
                 const events = eventsBySubId[sub.id] ?? []
+                const showAllEvents = Boolean(showAllEventsBySubId[sub.id])
+                const visibleEvents = showAllEvents ? events : events.slice(0, 15)
                 const loadingEvents = loadingEventsId === sub.id
 
                 const categoryToggles = [
@@ -439,6 +562,7 @@ export function ReposPage({
                               <button
                                 key={field}
                                 type="button"
+                                disabled={isBusy}
                                 onClick={() => handleToggle(sub, field)}
                                 aria-pressed={enabled}
                                 title={
@@ -446,7 +570,7 @@ export function ReposPage({
                                     ? `Exclude ${label} from digests`
                                     : `Include ${label} in digests`
                                 }
-                                className={`inline-flex h-6 items-center gap-1 rounded-[6px] border px-2 text-[12px] font-medium transition-colors cursor-pointer ${
+                                className={`inline-flex h-6 items-center gap-1 rounded-[6px] border px-2 text-[12px] font-medium transition-colors cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed ${
                                   enabled
                                     ? 'border-accent/40 bg-accent-subtle text-accent'
                                     : 'border-border bg-subtle text-fg-muted hover:text-fg'
@@ -496,6 +620,7 @@ export function ReposPage({
                         </button>
                         <button
                           type="button"
+                          disabled={isBusy}
                           onClick={() => handleToggle(sub, 'isPaused')}
                           aria-pressed={sub.isPaused}
                           className="gh-btn gh-btn-sm"
@@ -512,13 +637,15 @@ export function ReposPage({
                             <span className="text-[12px] font-medium text-danger">Remove?</span>
                             <button
                               type="button"
+                              disabled={isBusy}
                               onClick={() => handleDelete(sub.id)}
                               className="gh-btn-danger gh-btn-sm !h-6 !px-2"
                             >
-                              Confirm
+                              {isBusy ? 'Removing…' : 'Confirm'}
                             </button>
                             <button
                               type="button"
+                              disabled={isBusy}
                               onClick={() => setConfirmUnfollowId(null)}
                               className="gh-btn gh-btn-sm !h-6 !px-2"
                             >
@@ -528,6 +655,7 @@ export function ReposPage({
                         ) : (
                           <button
                             type="button"
+                            disabled={isBusy}
                             onClick={() => setConfirmUnfollowId(sub.id)}
                             className="gh-btn-danger gh-btn-sm"
                           >
@@ -539,7 +667,13 @@ export function ReposPage({
 
                     {/* Inline Topic Filter Editor */}
                     {topicOpen && (
-                      <div className="mt-3 rounded-[6px] border border-border bg-subtle p-3">
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault()
+                          handleSaveTopicFilter(sub, topicDrafts[sub.id] ?? sub.topicFilter ?? '')
+                        }}
+                        className="mt-3 rounded-[6px] border border-border bg-subtle p-3"
+                      >
                         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
                           <div className="min-w-0 flex-1 space-y-1">
                             <label
@@ -556,6 +690,7 @@ export function ReposPage({
                               type="text"
                               autoComplete="off"
                               spellCheck={false}
+                              disabled={isBusy}
                               value={topicDrafts[sub.id] ?? sub.topicFilter ?? ''}
                               onChange={(e) =>
                                 setTopicDrafts((prev) => ({
@@ -567,44 +702,64 @@ export function ReposPage({
                               className="gh-input"
                             />
                           </div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <button
-                              type="button"
-                              onClick={() =>
-                                handleSaveTopicFilter(
-                                  sub,
-                                  topicDrafts[sub.id] ?? sub.topicFilter ?? '',
-                                )
-                              }
+                              type="submit"
                               disabled={
+                                isBusy ||
                                 (topicDrafts[sub.id] ?? sub.topicFilter ?? '') ===
-                                (sub.topicFilter ?? '')
+                                  (sub.topicFilter ?? '')
                               }
                               className="gh-btn-primary gh-btn-sm !h-8 !px-3"
                             >
-                              Save filter
+                              {isBusy ? 'Saving…' : 'Save filter'}
                             </button>
                             {sub.topicFilter && (
                               <button
                                 type="button"
+                                disabled={isBusy}
                                 onClick={() => handleSaveTopicFilter(sub, '')}
                                 className="gh-btn gh-btn-sm !h-8"
                               >
                                 Clear
                               </button>
                             )}
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleCancelTopicFilter(sub.id)}
+                              className="gh-btn gh-btn-sm !h-8"
+                            >
+                              Cancel
+                            </button>
                           </div>
                         </div>
-                      </div>
+                      </form>
                     )}
 
                     {/* Inline Synced Events Inspector */}
                     {eventsOpen && (
                       <div className="mt-3 rounded-[6px] border border-border bg-subtle/60 overflow-hidden">
-                        <div className="flex items-center justify-between border-b border-border-muted bg-subtle px-3 py-2 text-[12px]">
-                          <span className="font-semibold text-fg">
-                            Recent qualifying events ({events.length})
-                          </span>
+                        <div className="flex items-center justify-between gap-2 border-b border-border-muted bg-subtle px-3 py-2 text-[12px]">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold text-fg">
+                              Recent qualifying events ({events.length})
+                            </span>
+                            {events.length > 15 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setShowAllEventsBySubId((prev) => ({
+                                    ...prev,
+                                    [sub.id]: !showAllEvents,
+                                  }))
+                                }
+                                className="text-accent hover:underline cursor-pointer"
+                              >
+                                {showAllEvents ? 'Show top 15' : `Show all ${events.length}`}
+                              </button>
+                            )}
+                          </div>
                           <button
                             type="button"
                             onClick={() => setExpandedEventsId(null)}
@@ -627,7 +782,7 @@ export function ReposPage({
                           </div>
                         ) : (
                           <ul className="divide-y divide-border-muted max-h-64 overflow-y-auto bg-canvas">
-                            {events.slice(0, 15).map((ev) => (
+                            {visibleEvents.map((ev) => (
                               <li
                                 key={ev.id}
                                 className="flex flex-col gap-1 px-3 py-2 text-[12px] sm:flex-row sm:items-center sm:justify-between"
@@ -675,30 +830,49 @@ export function ReposPage({
             if (e.target === e.currentTarget) setShowStars(false)
           }}
         >
-          <div className="gh-modal w-full max-w-2xl overflow-hidden">
-            <div className="flex items-center justify-between border-b border-border bg-subtle px-5 py-3.5">
+          <div className="gh-modal flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-subtle px-5 py-3.5">
               <div className="flex items-center gap-2">
                 <StarIcon className="size-4 text-attention" />
                 <h2 id="stars-modal-title" className="text-[15px] font-semibold text-fg">
                   Import from GitHub Stars
                 </h2>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowStars(false)}
-                aria-label="Close modal"
-                className="gh-btn gh-btn-sm"
-              >
-                <XIcon className="size-3.5" />
-                <span>Close</span>
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={loadStars}
+                  disabled={loadingStars}
+                  className="gh-btn gh-btn-sm"
+                >
+                  <SyncIcon className={`size-3.5 ${loadingStars ? 'animate-spin' : ''}`} />
+                  <span>Refresh</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowStars(false)}
+                  aria-label="Close modal"
+                  className="gh-btn gh-btn-sm"
+                >
+                  <XIcon className="size-3.5" />
+                  <span>Close</span>
+                </button>
+              </div>
             </div>
 
-            <div className="space-y-4 p-5">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-h-0 flex-1 flex-col gap-3 p-5">
+              {starsNotice && (
+                <NoticeBanner message={starsNotice} onDismiss={() => setStarsNotice(null)} />
+              )}
+              {starsError && (
+                <ErrorBanner message={starsError} onDismiss={() => setStarsError(null)} />
+              )}
+
+              <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div className="relative flex-1">
                   <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-fg-subtle" />
                   <input
+                    ref={starFilterInputRef}
                     id="star-filter-input"
                     type="search"
                     autoComplete="off"
@@ -720,12 +894,15 @@ export function ReposPage({
                 </div>
               ) : filteredStars.length === 0 ? (
                 <div className="gh-blankslate !py-8 text-[13px] text-fg-muted">
-                  No matching public starred repositories found.
+                  {starsError
+                    ? 'Could not load starred repositories.'
+                    : 'No matching public starred repositories found.'}
                 </div>
               ) : (
-                <ul className="divide-y divide-border-muted max-h-80 overflow-y-auto rounded-[6px] border border-border">
+                <ul className="min-h-0 flex-1 divide-y divide-border-muted overflow-y-auto rounded-[6px] border border-border">
                   {filteredStars.map((star) => {
                     const alreadyFollowed = followedNames.has(star.fullName.toLowerCase())
+                    const isFollowingThis = followingStarName === star.fullName
                     return (
                       <li
                         key={star.fullName}
@@ -753,8 +930,8 @@ export function ReposPage({
 
                         <button
                           type="button"
-                          disabled={alreadyFollowed || submitting}
-                          onClick={() => followRepo(star.fullName)}
+                          disabled={alreadyFollowed || followingStarName !== null}
+                          onClick={() => followRepo(star.fullName, true)}
                           className={
                             alreadyFollowed
                               ? 'gh-btn gh-btn-sm shrink-0'
@@ -766,6 +943,8 @@ export function ReposPage({
                               <CheckIcon className="size-3" />
                               <span>Following</span>
                             </>
+                          ) : isFollowingThis ? (
+                            <span>Adding…</span>
                           ) : (
                             <span>Follow</span>
                           )}

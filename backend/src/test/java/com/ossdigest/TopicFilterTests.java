@@ -24,7 +24,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -160,5 +162,39 @@ class TopicFilterTests {
         assertThat(deepResult).isPresent();
         assertThat(deepResult.get().highlights()).extracting(SummarizationService.HighlightItem::title)
                 .contains("Support kubernetes hydration probe");
+    }
+
+    @Test
+    void persistsAndInvalidatesCustomTopicDigestsInArchiveEndpoints() throws Exception {
+        mockMvc.perform(patch("/api/subscriptions/" + sub.getId())
+                        .header("Authorization", "Bearer " + jwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"topicFilter\":\"security\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/digests/generate?periodType=WEEKLY&repo=facebook/react")
+                        .header("Authorization", "Bearer " + jwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].highlights[0].title").value("Fix XSS vulnerability in server renderer"));
+
+        assertThat(repoSummaryRepository.findAll()).isEmpty();
+
+        mockMvc.perform(get("/api/digests?repo=facebook/react")
+                        .header("Authorization", "Bearer " + jwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].highlights[0].title").value("Fix XSS vulnerability in server renderer"));
+
+        mockMvc.perform(patch("/api/subscriptions/" + sub.getId())
+                        .header("Authorization", "Bearer " + jwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"topicFilter\":\"devtools\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/digests?repo=facebook/react")
+                        .header("Authorization", "Bearer " + jwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
     }
 }

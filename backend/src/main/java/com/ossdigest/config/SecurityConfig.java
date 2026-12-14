@@ -79,6 +79,8 @@ public class SecurityConfig {
                 )
                 .oauth2Login(oauth -> oauth
                         .successHandler(oAuth2LoginSuccessHandler)
+                        .failureHandler((request, response, exception) ->
+                                response.sendRedirect(frontendUrl + "/?auth_error=github"))
                 );
 
         return http.build();

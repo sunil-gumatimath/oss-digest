@@ -1,16 +1,20 @@
-import { FormEvent, useEffect, useState } from 'react'
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { api, TelegramLink, User, UserSettings } from '../api'
 import { CheckIcon, ClockIcon, CopyIcon, ExternalLinkIcon, MailIcon, TelegramIcon } from './Icons'
-import { ErrorBanner, NoticeBanner, Route, WorkspaceFrame } from './Layout'
+import { AttentionBanner, ErrorBanner, NoticeBanner, Route, WorkspaceFrame } from './Layout'
 
 export function SettingsPage({
   user,
+  repoCount,
+  onUserUpdated,
   onLogout,
   onNavigate,
   theme,
   onToggleTheme,
 }: {
   user: User
+  repoCount?: number
+  onUserUpdated?: (updated: Partial<User>) => void
   onLogout: () => void
   onNavigate: (route: Route) => void
   theme: 'light' | 'dark'
@@ -31,39 +35,65 @@ export function SettingsPage({
   const [tgLink, setTgLink] = useState<TelegramLink | null>(null)
   const [copiedCommand, setCopiedCommand] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  const [attention, setAttention] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [hourError, setHourError] = useState<string | null>(null)
   const [timezoneError, setTimezoneError] = useState<string | null>(null)
+  const copyTimerRef = useRef<number | null>(null)
 
-  useEffect(() => {
-    api
+  const syncFormFromSettings = (s: UserSettings) => {
+    setSettings(s)
+    setEmail(s.email ?? '')
+    setTimezone(s.timezone)
+    setFrequency(s.digestFrequency)
+    setHour(String(s.preferredHour))
+  }
+
+  const loadSettings = useCallback(() => {
+    setError(null)
+    setLoadingSettings(true)
+    return api
       .getSettings()
       .then((s) => {
-        setSettings(s)
-        setEmail(s.email ?? '')
-        setTimezone(s.timezone)
-        setFrequency(s.digestFrequency)
-        setHour(String(s.preferredHour))
+        syncFormFromSettings(s)
       })
       .catch((err: Error) => setError(`Could not load settings. ${err.message}`))
       .finally(() => setLoadingSettings(false))
   }, [])
 
+  useEffect(() => {
+    loadSettings()
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current)
+      }
+    }
+  }, [loadSettings])
+
+  const hasUnsavedChanges =
+    settings !== null &&
+    (email.trim() !== (settings.email ?? '') ||
+      timezone.trim() !== settings.timezone ||
+      frequency !== settings.digestFrequency ||
+      hour.trim() !== String(settings.preferredHour))
+
   const handleSave = async (e: FormEvent) => {
     e.preventDefault()
     setError(null)
     setNotice(null)
+    setAttention(null)
     setHourError(null)
     setTimezoneError(null)
     const preferredHour = Number(hour)
-    if (!hour || !Number.isInteger(preferredHour) || preferredHour < 0 || preferredHour > 23) {
+    if (!hour.trim() || !Number.isInteger(preferredHour) || preferredHour < 0 || preferredHour > 23) {
       const msg = 'Enter a preferred hour from 0 to 23.'
       setHourError(msg)
       setError(msg)
       return
     }
+    const trimmedTz = timezone.trim()
     try {
-      new Intl.DateTimeFormat(undefined, { timeZone: timezone }).format()
+      new Intl.DateTimeFormat(undefined, { timeZone: trimmedTz }).format()
     } catch {
       const msg = 'Enter a valid IANA timezone, such as UTC or Asia/Kolkata.'
       setTimezoneError(msg)
@@ -73,12 +103,18 @@ export function SettingsPage({
     setSaving(true)
     try {
       const updated = await api.updateSettings({
-        email,
-        timezone,
+        email: email.trim(),
+        timezone: trimmedTz,
         digestFrequency: frequency,
         preferredHour,
       })
-      setSettings(updated)
+      syncFormFromSettings(updated)
+      onUserUpdated?.({
+        email: updated.email,
+        timezone: updated.timezone,
+        digestFrequency: updated.digestFrequency,
+        preferredHour: updated.preferredHour,
+      })
       setNotice('Delivery preferences saved.')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save settings')
@@ -98,6 +134,7 @@ export function SettingsPage({
   const handleCreateTelegramLink = async () => {
     setError(null)
     setNotice(null)
+    setAttention(null)
     setLinkingTelegram(true)
     try {
       const link = await api.createTelegramLink()
@@ -116,7 +153,10 @@ export function SettingsPage({
     try {
       await navigator.clipboard.writeText(`/start ${tgLink.token}`)
       setCopiedCommand(true)
-      setTimeout(() => setCopiedCommand(false), 2000)
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current)
+      }
+      copyTimerRef.current = window.setTimeout(() => setCopiedCommand(false), 2000)
     } catch {
       // ignore clipboard error
     }
@@ -125,6 +165,7 @@ export function SettingsPage({
   const handleVerifyTelegram = async () => {
     setError(null)
     setNotice(null)
+    setAttention(null)
     setVerifyingTelegram(true)
     try {
       const updated = await api.verifyTelegramLink()
@@ -141,6 +182,7 @@ export function SettingsPage({
   const handleUnlinkTelegram = async () => {
     setError(null)
     setNotice(null)
+    setAttention(null)
     setUnlinkingTelegram(true)
     try {
       const updated = await api.unlinkTelegram()
@@ -157,14 +199,21 @@ export function SettingsPage({
   const handleSendTest = async () => {
     setError(null)
     setNotice(null)
+    setAttention(null)
     setSendingTest(true)
     try {
       const res = await api.sendTestDigest()
-      setNotice(
-        `${res.message} (Email: ${res.emailSent ? 'sent' : 'skipped'}, Telegram: ${
-          res.telegramSent ? 'sent' : 'skipped'
-        })`,
-      )
+      if (res.emailSent || res.telegramSent) {
+        setNotice(
+          `${res.message} (Email: ${res.emailSent ? 'sent' : 'skipped'}, Telegram: ${
+            res.telegramSent ? 'sent' : 'skipped'
+          })`,
+        )
+      } else if (res.message.toLowerCase().includes('failed')) {
+        setError(res.message)
+      } else {
+        setAttention(res.message)
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to send test digest')
     } finally {
@@ -180,12 +229,25 @@ export function SettingsPage({
       onLogout={onLogout}
       theme={theme}
       onToggleTheme={onToggleTheme}
+      repoCount={repoCount}
       title="Settings"
       description="Configure digest cadence, timezone, email delivery, and Telegram bot linking."
     >
       <div className="space-y-4">
         {notice && <NoticeBanner message={notice} onDismiss={() => setNotice(null)} />}
-        {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
+        {attention && <AttentionBanner message={attention} onDismiss={() => setAttention(null)} />}
+        {error && (
+          <div className="space-y-2">
+            <ErrorBanner message={error} onDismiss={() => setError(null)} />
+            {!settings && !loadingSettings && (
+              <div>
+                <button type="button" onClick={loadSettings} className="gh-btn gh-btn-sm">
+                  Retry loading settings
+                </button>
+              </div>
+            )}
+          </div>
+        )}
         {loadingSettings && (
           <div role="status" aria-live="polite" className="gh-box p-6 text-[13px] text-fg-muted">
             Loading delivery preferences…
@@ -286,7 +348,7 @@ export function SettingsPage({
                         type="button"
                         onClick={handleDetectTimezone}
                         disabled={loadingSettings || !settings}
-                        className="text-[11px] font-medium text-accent hover:underline cursor-pointer"
+                        className="text-[11px] font-medium text-accent hover:underline cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         Detect
                       </button>
@@ -326,14 +388,21 @@ export function SettingsPage({
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-muted bg-subtle px-5 py-3">
-                <button
-                  type="button"
-                  onClick={handleSendTest}
-                  disabled={sendingTest || loadingSettings || !settings}
-                  className="gh-btn"
-                >
-                  {sendingTest ? 'Sending test…' : 'Send test digest'}
-                </button>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleSendTest}
+                    disabled={sendingTest || loadingSettings || !settings}
+                    className="gh-btn"
+                  >
+                    {sendingTest ? 'Sending test…' : 'Send test digest'}
+                  </button>
+                  {hasUnsavedChanges && (
+                    <span className="text-[12px] text-fg-muted">
+                      Save preferences first to test updated settings.
+                    </span>
+                  )}
+                </div>
                 <button
                   type="submit"
                   disabled={saving || loadingSettings || !settings}
@@ -454,7 +523,7 @@ export function SettingsPage({
                       </button>
                     </div>
 
-                    <div className="flex items-center justify-between gap-3 pt-1">
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                       <span className="text-[12px] text-fg-muted">
                         2. After sending the command in Telegram, click Verify:
                       </span>
@@ -476,16 +545,21 @@ export function SettingsPage({
           {/* Right Summary Sidebar */}
           <aside className="lg:col-span-4 space-y-4">
             <div className="gh-box overflow-hidden">
-              <div className="gh-box-header flex items-center gap-2 text-[13px] font-semibold text-fg">
-                <ClockIcon className="size-4 text-fg-muted" />
-                <span>Effective Schedule</span>
+              <div className="gh-box-header flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-[13px] font-semibold text-fg">
+                  <ClockIcon className="size-4 text-fg-muted" />
+                  <span>Effective Schedule</span>
+                </div>
+                {hasUnsavedChanges && (
+                  <span className="gh-label gh-label-attention">Unsaved edits</span>
+                )}
               </div>
 
               <div className="divide-y divide-border-muted px-4 text-[13px]">
                 <div className="flex items-center justify-between gap-2 py-3">
                   <span className="text-fg-muted">GitHub account</span>
                   <a
-                    href={`https://github.com/${user.username}`}
+                    href={`https://github.com/${encodeURIComponent(user.username)}`}
                     target="_blank"
                     rel="noreferrer"
                     className="gh-mono font-medium text-accent hover:underline"
@@ -495,26 +569,48 @@ export function SettingsPage({
                 </div>
                 <div className="flex items-center justify-between gap-2 py-3">
                   <span className="text-fg-muted">Email channel</span>
-                  <span className={`gh-label ${email.trim() ? 'gh-label-success' : 'gh-label-neutral'}`}>
-                    {email.trim() ? 'Configured' : 'Disabled'}
-                  </span>
+                  {loadingSettings ? (
+                    <span className="text-[12px] text-fg-muted">Loading…</span>
+                  ) : !settings ? (
+                    <span className="gh-label gh-label-neutral">Unavailable</span>
+                  ) : (
+                    <span
+                      className={`gh-label ${
+                        settings.email ? 'gh-label-success' : 'gh-label-neutral'
+                      }`}
+                    >
+                      {settings.email ? 'Configured' : 'Disabled'}
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center justify-between gap-2 py-3">
                   <span className="text-fg-muted">Telegram bot</span>
-                  <span
-                    className={`gh-label ${
-                      settings?.telegramLinked ? 'gh-label-success' : 'gh-label-neutral'
-                    }`}
-                  >
-                    {settings?.telegramLinked ? 'Connected' : 'Not linked'}
-                  </span>
+                  {loadingSettings ? (
+                    <span className="text-[12px] text-fg-muted">Loading…</span>
+                  ) : !settings ? (
+                    <span className="gh-label gh-label-neutral">Unavailable</span>
+                  ) : (
+                    <span
+                      className={`gh-label ${
+                        settings.telegramLinked ? 'gh-label-success' : 'gh-label-neutral'
+                      }`}
+                    >
+                      {settings.telegramLinked ? 'Connected' : 'Not linked'}
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center justify-between gap-2 py-3">
                   <span className="text-fg-muted">Dispatch window</span>
-                  <span className="gh-mono text-right text-[12px] font-medium text-fg">
-                    {frequency === 'WEEKLY' ? 'Mon' : 'Daily'} ·{' '}
-                    {hour ? `${hour.padStart(2, '0')}:00` : '--:--'} {timezone}
-                  </span>
+                  {loadingSettings ? (
+                    <span className="text-[12px] text-fg-muted">Loading…</span>
+                  ) : !settings ? (
+                    <span className="text-[12px] text-fg-muted">Unavailable</span>
+                  ) : (
+                    <span className="gh-mono text-right text-[12px] font-medium text-fg">
+                      {settings.digestFrequency === 'WEEKLY' ? 'Mon' : 'Daily'} ·{' '}
+                      {String(settings.preferredHour).padStart(2, '0')}:00 {settings.timezone}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>

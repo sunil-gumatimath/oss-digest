@@ -1,28 +1,33 @@
 package com.ossdigest.controller;
 
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
-import com.ossdigest.service.DigestDeliveryService;
-import com.ossdigest.service.SummarizationService;
 import com.ossdigest.model.RepoSummary;
 import com.ossdigest.model.Subscription;
+import com.ossdigest.model.SubscriptionSummary;
 import com.ossdigest.model.User;
 import com.ossdigest.repository.RepoSummaryRepository;
 import com.ossdigest.repository.SubscriptionRepository;
+import com.ossdigest.repository.SubscriptionSummaryRepository;
 import com.ossdigest.repository.UserRepository;
+import com.ossdigest.service.DigestDeliveryService;
+import com.ossdigest.service.SummarizationService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
-import java.util.List;
+import java.util.*;
 
 @RestController
 @RequestMapping("/api/digests")
 public class DigestController {
 
     private final SubscriptionRepository subscriptionRepository;
+    private final SubscriptionSummaryRepository subscriptionSummaryRepository;
     private final RepoSummaryRepository repoSummaryRepository;
     private final UserRepository userRepository;
     private final SummarizationService summarizationService;
@@ -31,6 +36,7 @@ public class DigestController {
 
     public DigestController(
             SubscriptionRepository subscriptionRepository,
+            SubscriptionSummaryRepository subscriptionSummaryRepository,
             RepoSummaryRepository repoSummaryRepository,
             UserRepository userRepository,
             SummarizationService summarizationService,
@@ -38,6 +44,7 @@ public class DigestController {
             ObjectMapper objectMapper
     ) {
         this.subscriptionRepository = subscriptionRepository;
+        this.subscriptionSummaryRepository = subscriptionSummaryRepository;
         this.repoSummaryRepository = repoSummaryRepository;
         this.userRepository = userRepository;
         this.summarizationService = summarizationService;
@@ -51,28 +58,56 @@ public class DigestController {
             @RequestParam(required = false) String repo
     ) {
         Long userId = requireUserId(authentication);
-        List<Long> repoIds = subscriptionRepository.findByUserIdOrderByCreatedAtDesc(userId)
+        List<Subscription> subs = subscriptionRepository.findByUserIdOrderByCreatedAtDesc(userId)
                 .stream()
-                .map(Subscription::getRepository)
-                .filter(r -> repo == null || repo.isBlank() || r.getFullName().equalsIgnoreCase(repo.trim()))
-                .map(com.ossdigest.model.Repository::getId)
-                .distinct()
+                .filter(s -> repo == null || repo.isBlank()
+                        || s.getRepository().getFullName().equalsIgnoreCase(repo.trim()))
                 .toList();
 
-        if (repoIds.isEmpty()) {
+        if (subs.isEmpty()) {
             return List.of();
         }
 
-        return repoSummaryRepository.findByRepositoryIdInOrderByPeriodStartDesc(repoIds)
-                .stream()
-                .map(this::toResponse)
+        List<Long> subIds = subs.stream().map(Subscription::getId).toList();
+        Map<String, DigestEntryResponse> byKey = new LinkedHashMap<>();
+
+        for (SubscriptionSummary custom : subscriptionSummaryRepository.findBySubscriptionIdInOrderByPeriodStartDesc(subIds)) {
+            DigestEntryResponse entry = toResponse(custom);
+            byKey.putIfAbsent(entryKey(entry), entry);
+        }
+
+        List<Subscription> unfilteredSubs = subs.stream()
+                .filter(s -> s.getTopicFilter() == null || s.getTopicFilter().isBlank())
+                .toList();
+
+        if (!unfilteredSubs.isEmpty()) {
+            Map<Long, Subscription> subByRepoId = new LinkedHashMap<>();
+            for (Subscription s : unfilteredSubs) {
+                subByRepoId.putIfAbsent(s.getRepository().getId(), s);
+            }
+            List<RepoSummary> sharedSummaries = repoSummaryRepository
+                    .findByRepositoryIdInOrderByPeriodStartDesc(subByRepoId.keySet());
+            for (RepoSummary shared : sharedSummaries) {
+                Subscription sub = subByRepoId.get(shared.getRepository().getId());
+                if (sub == null) continue;
+                DigestEntryResponse entry = toFilteredResponse(shared, sub);
+                if (entry == null) continue;
+                byKey.putIfAbsent(entryKey(entry), entry);
+            }
+        }
+
+        return byKey.values().stream()
+                .sorted(Comparator.comparing(DigestEntryResponse::periodStart).reversed()
+                        .thenComparing(DigestEntryResponse::createdAt, Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
     }
 
     @PostMapping("/generate")
+    @Transactional
     public List<DigestEntryResponse> generateForUser(
             Authentication authentication,
-            @RequestParam(required = false) RepoSummary.PeriodType periodType
+            @RequestParam(required = false) RepoSummary.PeriodType periodType,
+            @RequestParam(required = false) String repo
     ) {
         Long userId = requireUserId(authentication);
         User user = userRepository.findById(userId)
@@ -89,19 +124,10 @@ public class DigestController {
         return subscriptionRepository.findByUserIdOrderByCreatedAtDesc(userId)
                 .stream()
                 .filter(s -> !s.isPaused())
-                .map(s -> summarizationService.getOrGenerateForSubscription(
-                        s, resolvedType, window.start(), window.end()))
-                .flatMap(java.util.Optional::stream)
-                .map(r -> new DigestEntryResponse(
-                        r.id(),
-                        r.repoFullName(),
-                        r.periodType(),
-                        r.periodStart(),
-                        r.periodEnd(),
-                        r.summaryMarkdown(),
-                        r.highlights(),
-                        r.createdAt()
-                ))
+                .filter(s -> repo == null || repo.isBlank()
+                        || s.getRepository().getFullName().equalsIgnoreCase(repo.trim()))
+                .map(s -> generateAndPersistIfCustom(s, resolvedType, window.start(), window.end()))
+                .flatMap(Optional::stream)
                 .toList();
     }
 
@@ -118,21 +144,70 @@ public class DigestController {
         return digestDeliveryService.deliverToUser(user, resolvedType, window, true);
     }
 
-    private Long requireUserId(Authentication authentication) {
-        if (authentication == null || !(authentication.getPrincipal() instanceof Long userId)) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
+    private Optional<DigestEntryResponse> generateAndPersistIfCustom(
+            Subscription sub,
+            RepoSummary.PeriodType periodType,
+            Instant periodStart,
+            Instant periodEnd
+    ) {
+        var resultOpt = summarizationService.getOrGenerateForSubscription(sub, periodType, periodStart, periodEnd);
+        if (resultOpt.isEmpty()) {
+            return Optional.empty();
         }
-        return userId;
+        var result = resultOpt.get();
+
+        boolean hasTopicFilter = sub.getTopicFilter() != null && !sub.getTopicFilter().isBlank();
+        boolean backedByShared = !hasTopicFilter && repoSummaryRepository
+                .findByRepositoryIdAndPeriodTypeAndPeriodStart(sub.getRepository().getId(), periodType, periodStart)
+                .map(s -> s.getId().equals(result.id()))
+                .orElse(false);
+
+        if (backedByShared) {
+            return Optional.of(new DigestEntryResponse(
+                    result.id(),
+                    result.repoFullName(),
+                    result.periodType(),
+                    result.periodStart(),
+                    result.periodEnd(),
+                    result.summaryMarkdown(),
+                    result.highlights(),
+                    result.createdAt()
+            ));
+        }
+
+        SubscriptionSummary saved = subscriptionSummaryRepository
+                .findBySubscriptionIdAndPeriodTypeAndPeriodStart(sub.getId(), periodType, periodStart)
+                .orElseGet(SubscriptionSummary::new);
+        saved.setSubscription(sub);
+        saved.setPeriodType(periodType);
+        saved.setPeriodStart(periodStart);
+        saved.setPeriodEnd(periodEnd);
+        saved.setSummaryMarkdown(result.summaryMarkdown());
+        saved.setHighlightsJson(toJson(result.highlights()));
+        saved = subscriptionSummaryRepository.save(saved);
+        return Optional.of(toResponse(saved));
     }
 
-    private DigestEntryResponse toResponse(RepoSummary s) {
-        List<SummarizationService.HighlightItem> highlights = List.of();
-        if (s.getHighlightsJson() != null && !s.getHighlightsJson().isBlank()) {
-            try {
-                highlights = objectMapper.readValue(s.getHighlightsJson(), new TypeReference<>() {});
-            } catch (Exception ignored) {
-                highlights = List.of();
-            }
+    private DigestEntryResponse toResponse(SubscriptionSummary s) {
+        return new DigestEntryResponse(
+                s.getId(),
+                s.getSubscription().getRepository().getFullName(),
+                s.getPeriodType().name(),
+                s.getPeriodStart(),
+                s.getPeriodEnd(),
+                s.getSummaryMarkdown(),
+                parseHighlights(s.getHighlightsJson()),
+                s.getCreatedAt()
+        );
+    }
+
+    private DigestEntryResponse toFilteredResponse(RepoSummary s, Subscription sub) {
+        List<SummarizationService.HighlightItem> allHighlights = parseHighlights(s.getHighlightsJson());
+        List<SummarizationService.HighlightItem> filtered = allHighlights.stream()
+                .filter(h -> isCategoryEnabled(sub, h.eventType()))
+                .toList();
+        if (!allHighlights.isEmpty() && filtered.isEmpty()) {
+            return null;
         }
         return new DigestEntryResponse(
                 s.getId(),
@@ -141,9 +216,50 @@ public class DigestController {
                 s.getPeriodStart(),
                 s.getPeriodEnd(),
                 s.getSummaryMarkdown(),
-                highlights,
+                filtered,
                 s.getCreatedAt()
         );
+    }
+
+    private List<SummarizationService.HighlightItem> parseHighlights(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            return objectMapper.readValue(json, new TypeReference<>() {});
+        } catch (Exception ignored) {
+            return List.of();
+        }
+    }
+
+    private String toJson(List<SummarizationService.HighlightItem> highlights) {
+        try {
+            return objectMapper.writeValueAsString(highlights);
+        } catch (JacksonException e) {
+            return "[]";
+        }
+    }
+
+    private boolean isCategoryEnabled(Subscription sub, String eventType) {
+        if (eventType == null) return false;
+        return switch (eventType) {
+            case "RELEASE" -> sub.isIncludeReleases();
+            case "PR" -> sub.isIncludePrs();
+            case "ISSUE" -> sub.isIncludeIssues();
+            case "SECURITY" -> sub.isIncludeSecurity();
+            default -> false;
+        };
+    }
+
+    private String entryKey(DigestEntryResponse entry) {
+        return entry.repoFullName().toLowerCase(Locale.ROOT) + "|" + entry.periodType() + "|" + entry.periodStart();
+    }
+
+    private Long requireUserId(Authentication authentication) {
+        if (authentication == null || !(authentication.getPrincipal() instanceof Long userId)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
+        }
+        return userId;
     }
 
     public record DigestEntryResponse(

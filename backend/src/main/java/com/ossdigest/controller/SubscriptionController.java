@@ -6,6 +6,7 @@ import com.ossdigest.model.User;
 import com.ossdigest.service.GitHubClient;
 import com.ossdigest.repository.RepositoryRepository;
 import com.ossdigest.repository.SubscriptionRepository;
+import com.ossdigest.repository.SubscriptionSummaryRepository;
 import com.ossdigest.repository.UserRepository;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -23,17 +24,20 @@ import java.util.List;
 public class SubscriptionController {
 
     private final SubscriptionRepository subscriptionRepository;
+    private final SubscriptionSummaryRepository subscriptionSummaryRepository;
     private final RepositoryRepository repositoryRepository;
     private final UserRepository userRepository;
     private final GitHubClient gitHubClient;
 
     public SubscriptionController(
             SubscriptionRepository subscriptionRepository,
+            SubscriptionSummaryRepository subscriptionSummaryRepository,
             RepositoryRepository repositoryRepository,
             UserRepository userRepository,
             GitHubClient gitHubClient
     ) {
         this.subscriptionRepository = subscriptionRepository;
+        this.subscriptionSummaryRepository = subscriptionSummaryRepository;
         this.repositoryRepository = repositoryRepository;
         this.userRepository = userRepository;
         this.gitHubClient = gitHubClient;
@@ -103,6 +107,12 @@ public class SubscriptionController {
         Subscription sub = subscriptionRepository.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Subscription not found"));
 
+        boolean filterChanged = request.includeReleases() != null
+                || request.includePrs() != null
+                || request.includeIssues() != null
+                || request.includeSecurity() != null
+                || request.topicFilter() != null;
+
         if (request.includeReleases() != null) sub.setIncludeReleases(request.includeReleases());
         if (request.includePrs() != null) sub.setIncludePrs(request.includePrs());
         if (request.includeIssues() != null) sub.setIncludeIssues(request.includeIssues());
@@ -114,6 +124,9 @@ public class SubscriptionController {
         }
 
         sub = subscriptionRepository.save(sub);
+        if (filterChanged) {
+            subscriptionSummaryRepository.deleteBySubscriptionId(sub.getId());
+        }
         return SubscriptionResponse.from(sub);
     }
 
@@ -124,6 +137,7 @@ public class SubscriptionController {
         Long userId = requireUserId(authentication);
         Subscription sub = subscriptionRepository.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Subscription not found"));
+        subscriptionSummaryRepository.deleteBySubscriptionId(sub.getId());
         subscriptionRepository.delete(sub);
     }
 

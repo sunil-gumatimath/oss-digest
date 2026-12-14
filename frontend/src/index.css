@@ -482,6 +482,12 @@ option {
   color: var(--danger-fg);
 }
 
+.gh-flash-attention {
+  background-color: var(--attention-subtle);
+  border-color: color-mix(in srgb, var(--attention-fg) 40%, transparent);
+  color: var(--fg-default);
+}
+
 /* Skip link */
 .gh-skip-link {
   position: fixed;

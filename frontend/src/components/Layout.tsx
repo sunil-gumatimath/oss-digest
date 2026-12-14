@@ -52,6 +52,27 @@ export function formatDate(value: string): string {
     : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(date)
 }
 
+export function formatPeriodRange(
+  startValue: string,
+  endValue: string,
+  periodType: 'DAILY' | 'WEEKLY',
+): string {
+  const start = new Date(startValue)
+  const end = new Date(endValue)
+  if (Number.isNaN(start.getTime())) return 'Unknown period'
+  const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
+  if (periodType === 'DAILY') {
+    return fmt.format(start)
+  }
+  if (Number.isNaN(end.getTime())) {
+    return fmt.format(start)
+  }
+  const inclusiveEnd = new Date(Math.max(start.getTime(), end.getTime() - 1))
+  const startLabel = fmt.format(start)
+  const endLabel = fmt.format(inclusiveEnd)
+  return startLabel === endLabel ? startLabel : `${startLabel} – ${endLabel}`
+}
+
 export function formatDateTime(value: string): string {
   const date = new Date(value)
   return Number.isNaN(date.getTime())
@@ -182,6 +203,30 @@ export function ErrorBanner({
   )
 }
 
+export function AttentionBanner({
+  message,
+  onDismiss,
+}: {
+  message: string
+  onDismiss?: () => void
+}) {
+  return (
+    <div role="status" aria-live="polite" className="gh-flash gh-flash-attention break-words">
+      <span>{message}</span>
+      {onDismiss && (
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="Dismiss notice"
+          className="shrink-0 text-fg-muted hover:text-fg cursor-pointer"
+        >
+          <XIcon className="size-4" />
+        </button>
+      )}
+    </div>
+  )
+}
+
 function UserAvatar({ username }: { username: string }) {
   const [failed, setFailed] = useState(false)
   if (failed) {
@@ -246,7 +291,7 @@ export function Navbar({
               className="flex shrink-0 items-center gap-2 text-fg hover:opacity-85"
             >
               <img src="/logo.svg" alt="" className="size-6 rounded-[6px]" width="24" height="24" />
-              <span className="text-[15px] font-semibold tracking-tight">oss-digest</span>
+              <span className="text-[15px] font-semibold tracking-tight">repowatch</span>
             </a>
 
             {user ? (
@@ -274,7 +319,7 @@ export function Navbar({
             {user ? (
               <>
                 <a
-                  href={`https://github.com/${user.username}`}
+                  href={`https://github.com/${encodeURIComponent(user.username)}`}
                   target="_blank"
                   rel="noreferrer"
                   className="hidden items-center gap-1.5 rounded-[6px] border border-border bg-canvas px-2.5 py-1 text-[12px] font-medium text-fg hover:bg-hover sm:inline-flex"
@@ -410,7 +455,7 @@ export function Footer({
       <div className="gh-container flex flex-col items-start justify-between gap-3 py-5 sm:flex-row sm:items-center">
         <div className="flex flex-wrap items-center gap-2.5">
           <img src="/logo.svg" alt="" className="size-4 rounded-[4px]" width="16" height="16" />
-          <span className="font-semibold text-fg">oss-digest</span>
+          <span className="font-semibold text-fg">repowatch</span>
           <span>·</span>
           <span>Public repositories only · Read-only GitHub OAuth</span>
         </div>

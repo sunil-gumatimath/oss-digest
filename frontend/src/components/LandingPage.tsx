@@ -10,7 +10,7 @@ import {
   StarIcon,
   TelegramIcon,
 } from './Icons'
-import { EventTypeBadge, Footer, Navbar } from './Layout'
+import { EventTypeBadge, ErrorBanner, Footer, Navbar } from './Layout'
 
 type SampleCategory = 'ALL' | 'RELEASE' | 'SECURITY' | 'PR' | 'ISSUE'
 
@@ -126,9 +126,13 @@ const FILTER_TABS: { id: SampleCategory; label: string }[] = [
 export function LandingPage({
   theme,
   onToggleTheme,
+  authError,
+  onDismissAuthError,
 }: {
   theme: 'light' | 'dark'
   onToggleTheme: () => void
+  authError?: string | null
+  onDismissAuthError?: () => void
 }) {
   const [category, setCategory] = useState<SampleCategory>('ALL')
   const [search, setSearch] = useState('')
@@ -158,6 +162,11 @@ export function LandingPage({
       <Navbar theme={theme} onToggleTheme={onToggleTheme} />
 
       <main id="main-content" tabIndex={-1} className="flex-1">
+        {authError && (
+          <div className="gh-container pt-4">
+            <ErrorBanner message={authError} onDismiss={onDismissAuthError} />
+          </div>
+        )}
         {/* Focused Product Hero */}
         <section className="border-b border-border-muted bg-subtle/60 py-12 sm:py-16">
           <div className="gh-container">
@@ -173,7 +182,7 @@ export function LandingPage({
                 </h1>
 
                 <p className="max-w-xl text-[16px] leading-[1.6] text-fg-muted">
-                  Follow public repositories by <code className="gh-mono rounded border border-border bg-canvas px-1.5 py-0.5 text-[13px] text-fg">owner/name</code> or import your GitHub Stars. OSS Digest strips Dependabot and CI chatter, applies optional topic filters, and delivers daily or weekly briefings.
+                  Follow public repositories by <code className="gh-mono rounded border border-border bg-canvas px-1.5 py-0.5 text-[13px] text-fg">owner/name</code> or import your GitHub Stars. RepoWatch strips Dependabot and CI chatter, applies optional topic filters, and delivers daily or weekly briefings.
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">

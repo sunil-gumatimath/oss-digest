@@ -60,7 +60,7 @@ public class PublicActionController {
         subscriptionRepository.save(sub);
         String repo = HtmlUtils.htmlEscape(sub.getRepository().getFullName());
         return ResponseEntity.ok(renderHtml("Repository Paused",
-                "Paused digest updates for <strong>" + repo + "</strong>. You can resume it anytime in OSS Digest.",
+                "Paused digest updates for <strong>" + repo + "</strong>. You can resume it anytime in RepoWatch.",
                 null, null, null));
     }
 
@@ -76,7 +76,7 @@ public class PublicActionController {
         String repo = HtmlUtils.htmlEscape(sub.getRepository().getFullName());
         return ResponseEntity.ok(renderHtml(
                 "Confirm Unsubscribe",
-                "Remove <strong>" + repo + "</strong> from your OSS Digest?",
+                "Remove <strong>" + repo + "</strong> from your RepoWatch?",
                 "/api/actions/unsubscribe",
                 token,
                 "Unsubscribe"
@@ -96,7 +96,7 @@ public class PublicActionController {
         String repo = HtmlUtils.htmlEscape(sub.getRepository().getFullName());
         subscriptionRepository.delete(sub);
         return ResponseEntity.ok(renderHtml("Unsubscribed",
-                "Removed <strong>" + repo + "</strong> from your OSS Digest.",
+                "Removed <strong>" + repo + "</strong> from your RepoWatch.",
                 null, null, null));
     }
 
@@ -121,7 +121,7 @@ public class PublicActionController {
             formHtml = """
                     <form method="post" action="%s" style="margin-top:20px;">
                       <input type="hidden" name="token" value="%s" />
-                      <button type="submit" style="cursor:pointer;background:#7b3aed;color:#fafafa;border:none;padding:10px 18px;font-size:13px;font-weight:500;">%s</button>
+                      <button type="submit" class="btn">%s</button>
                     </form>
                     """.formatted(
                     HtmlUtils.htmlEscape(formAction),
@@ -136,18 +136,24 @@ public class PublicActionController {
                   <meta charset="utf-8" />
                   <meta name="viewport" content="width=device-width, initial-scale=1" />
                   <meta name="referrer" content="no-referrer" />
-                  <title>%s — OSS Digest</title>
+                  <title>%s — RepoWatch</title>
                   <style>
-                    body { font-family: Inter, system-ui, -apple-system, sans-serif; background: #0a0a0a; color: #fafafa; display: grid; place-items: center; min-height: 100vh; margin: 0; padding: 24px; }
-                    .card { max-width: 460px; width: 100%%; padding: 36px 32px; border: 1px solid rgba(255,255,255,0.13); background: #09090b; text-align: left; box-shadow: 0 0 40px rgba(123, 58, 237, 0.14); }
-                    .label { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: #ac8dff; margin-bottom: 12px; }
-                    h1 { font-family: 'Space Grotesk', Inter, system-ui, sans-serif; font-weight: 500; font-size: 26px; letter-spacing: -0.025em; line-height: 1.15; margin: 0 0 12px; color: #fafafa; }
-                    p { font-size: 14px; color: #a1a1aa; line-height: 1.6; margin: 0; }
+                    :root { color-scheme: light; --bg: #f6f8fa; --card: #ffffff; --border: #d0d7de; --fg: #1f2328; --muted: #656d76; --accent: #0969da; --btn-bg: #1f883d; --btn-hover: #1a7f37; }
+                    @media (prefers-color-scheme: dark) {
+                      :root { color-scheme: dark; --bg: #010409; --card: #0d1117; --border: #30363d; --fg: #e6edf3; --muted: #8b949e; --accent: #58a6ff; --btn-bg: #238636; --btn-hover: #2ea043; }
+                    }
+                    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; background: var(--bg); color: var(--fg); display: grid; place-items: center; min-height: 100vh; margin: 0; padding: 24px; }
+                    .card { max-width: 460px; width: 100%%; padding: 28px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); text-align: left; }
+                    .label { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); margin-bottom: 10px; }
+                    h1 { font-weight: 600; font-size: 20px; letter-spacing: -0.015em; line-height: 1.25; margin: 0 0 10px; color: var(--fg); }
+                    p { font-size: 14px; color: var(--muted); line-height: 1.55; margin: 0; }
+                    .btn { cursor: pointer; background: var(--btn-bg); color: #ffffff; border: 1px solid rgba(31, 35, 40, 0.15); border-radius: 6px; height: 34px; padding: 0 14px; font-size: 14px; font-weight: 500; }
+                    .btn:hover { background: var(--btn-hover); }
                   </style>
                 </head>
                 <body>
                   <div class="card">
-                    <div class="label">OSS Digest // Action</div>
+                    <div class="label">repowatch · Action</div>
                     <h1>%s</h1>
                     <p>%s</p>
                     %s
