@@ -9,19 +9,27 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Service
 public class TelegramDeliveryService {
 
     private static final Logger log = LoggerFactory.getLogger(TelegramDeliveryService.class);
     private static final int MAX_MESSAGE_LENGTH = 3900;
+    private static final int MAX_CACHED_LINK_TOKENS = 1000;
+    private static final Duration LINK_TOKEN_CACHE_TTL = Duration.ofHours(1);
 
     private final RestClient restClient;
     private final String botToken;
     private volatile String cachedBotUsername;
+    private final AtomicLong nextUpdateOffset = new AtomicLong(0);
+    private final Map<String, CachedLink> seenLinkTokens = new ConcurrentHashMap<>();
 
     public TelegramDeliveryService(
             RestClient.Builder builder,
@@ -63,31 +71,64 @@ public class TelegramDeliveryService {
         if (!isConfigured() || linkToken == null || linkToken.isBlank()) {
             return Optional.empty();
         }
+        purgeExpiredCachedTokens();
+        CachedLink cached = seenLinkTokens.remove(linkToken);
+        if (cached != null && Instant.now().isBefore(cached.expiresAt())) {
+            return Optional.of(cached.chatId());
+        }
+        refreshLinkUpdates();
+        cached = seenLinkTokens.remove(linkToken);
+        if (cached != null && Instant.now().isBefore(cached.expiresAt())) {
+            return Optional.of(cached.chatId());
+        }
+        return Optional.empty();
+    }
+
+    private synchronized void refreshLinkUpdates() {
+        long offset = nextUpdateOffset.get();
+        String uri = offset > 0
+                ? "/bot" + botToken + "/getUpdates?limit=100&offset=" + offset
+                : "/bot" + botToken + "/getUpdates?limit=100";
         try {
             GetUpdatesResponse res = restClient.get()
-                    .uri("/bot" + botToken + "/getUpdates?limit=30")
+                    .uri(uri)
                     .retrieve()
                     .body(GetUpdatesResponse.class);
             if (res == null || !res.ok() || res.result() == null) {
-                return Optional.empty();
+                return;
             }
+            long maxUpdateId = offset - 1;
+            Instant expiresAt = Instant.now().plus(LINK_TOKEN_CACHE_TTL);
             for (Update u : res.result()) {
+                if (u.updateId() > maxUpdateId) {
+                    maxUpdateId = u.updateId();
+                }
                 if (u.message() != null
                         && u.message().chat() != null
                         && "private".equalsIgnoreCase(u.message().chat().type())
                         && u.message().text() != null) {
                     String text = u.message().text().trim();
-                    if (text.equals("/start " + linkToken)) {
-                        return Optional.of(String.valueOf(u.message().chat().id()));
+                    if (text.startsWith("/start ")) {
+                        String token = text.substring(7).trim();
+                        if (token.matches("^[0-9a-f]{32}$") && seenLinkTokens.size() < MAX_CACHED_LINK_TOKENS) {
+                            seenLinkTokens.put(token, new CachedLink(String.valueOf(u.message().chat().id()), expiresAt));
+                        }
                     }
                 }
+            }
+            if (maxUpdateId >= offset) {
+                nextUpdateOffset.set(maxUpdateId + 1);
             }
         } catch (RestClientResponseException e) {
             log.warn("Failed to poll Telegram updates: HTTP {}", e.getStatusCode().value());
         } catch (Exception e) {
             log.warn("Failed to poll Telegram updates");
         }
-        return Optional.empty();
+    }
+
+    private void purgeExpiredCachedTokens() {
+        Instant now = Instant.now();
+        seenLinkTokens.entrySet().removeIf(entry -> now.isAfter(entry.getValue().expiresAt()));
     }
 
     public void sendDigest(String chatId, List<EmailDeliveryService.RepoDigestSection> sections) {
@@ -123,12 +164,32 @@ public class TelegramDeliveryService {
         for (var section : sections) {
             StringBuilder secBuilder = new StringBuilder();
             secBuilder.append("<b>").append(escapeTelegramHtml(section.repoFullName())).append("</b>\n");
-            for (var item : section.highlights()) {
-                secBuilder.append("• [").append(escapeTelegramHtml(item.eventType())).append("] ")
-                        .append("<a href=\"").append(escapeTelegramHtml(item.url())).append("\">")
-                        .append(escapeTelegramHtml(item.title())).append("</a>\n");
+            if (section.summaryMarkdown() != null && !section.summaryMarkdown().isBlank()) {
+                String snippet = section.summaryMarkdown().trim();
+                if (snippet.length() > 600) {
+                    snippet = snippet.substring(0, 600) + "...";
+                }
+                secBuilder.append(escapeTelegramHtml(snippet)).append("\n");
             }
-            secBuilder.append("<a href=\"").append(escapeTelegramHtml(section.pauseUrl())).append("\">Pause repo</a>\n\n");
+            for (var item : section.highlights()) {
+                String safeTitle = escapeTelegramHtml(item.title());
+                secBuilder.append("• [").append(escapeTelegramHtml(item.eventType())).append("] ");
+                if (EmailDeliveryService.isSafeHttpUrl(item.url())) {
+                    secBuilder.append("<a href=\"").append(escapeTelegramHtml(item.url())).append("\">")
+                            .append(safeTitle).append("</a>\n");
+                } else {
+                    secBuilder.append(safeTitle).append("\n");
+                }
+            }
+            if (EmailDeliveryService.isSafeHttpUrl(section.pauseUrl())) {
+                secBuilder.append("<a href=\"").append(escapeTelegramHtml(section.pauseUrl())).append("\">Pause repo</a>");
+                if (EmailDeliveryService.isSafeHttpUrl(section.unsubscribeUrl())) {
+                    secBuilder.append(" · <a href=\"").append(escapeTelegramHtml(section.unsubscribeUrl())).append("\">Unsubscribe</a>");
+                }
+                secBuilder.append("\n\n");
+            } else {
+                secBuilder.append("\n");
+            }
 
             if (sb.length() + secBuilder.length() + truncationNote.length() > MAX_MESSAGE_LENGTH) {
                 sb.append(truncationNote);
@@ -153,6 +214,9 @@ public class TelegramDeliveryService {
             }
         }
         return out.toString();
+    }
+
+    private record CachedLink(String chatId, Instant expiresAt) {
     }
 
     private record GetMeResponse(boolean ok, BotUser result) {

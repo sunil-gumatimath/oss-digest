@@ -10,6 +10,8 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.util.HexFormat;
 import java.util.regex.Pattern;
@@ -19,6 +21,7 @@ import java.util.regex.Pattern;
 public class SettingsController {
 
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
+    private static final Duration TELEGRAM_LINK_TTL = Duration.ofMinutes(30);
     private final SecureRandom secureRandom = new SecureRandom();
 
     private final UserRepository userRepository;
@@ -89,6 +92,7 @@ public class SettingsController {
         secureRandom.nextBytes(bytes);
         String token = HexFormat.of().formatHex(bytes);
         user.setTelegramLinkToken(token);
+        user.setTelegramLinkTokenExpiresAt(Instant.now().plus(TELEGRAM_LINK_TTL));
         userRepository.save(user);
 
         String botUsername = telegramDeliveryService.getBotUsername();
@@ -105,6 +109,12 @@ public class SettingsController {
         if (user.getTelegramLinkToken() == null || user.getTelegramLinkToken().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Generate a Telegram link first");
         }
+        if (user.getTelegramLinkTokenExpiresAt() != null && Instant.now().isAfter(user.getTelegramLinkTokenExpiresAt())) {
+            user.setTelegramLinkToken(null);
+            user.setTelegramLinkTokenExpiresAt(null);
+            userRepository.save(user);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Telegram link token expired. Generate a new link.");
+        }
         String chatId = telegramDeliveryService.pollForLinkToken(user.getTelegramLinkToken())
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
@@ -112,6 +122,7 @@ public class SettingsController {
                 ));
         user.setTelegramChatId(chatId);
         user.setTelegramLinkToken(null);
+        user.setTelegramLinkTokenExpiresAt(null);
         user = userRepository.save(user);
         return SettingsResponse.from(user, telegramDeliveryService.getBotUsername());
     }
@@ -122,6 +133,7 @@ public class SettingsController {
         User user = getUser(authentication);
         user.setTelegramChatId(null);
         user.setTelegramLinkToken(null);
+        user.setTelegramLinkTokenExpiresAt(null);
         user = userRepository.save(user);
         return SettingsResponse.from(user, telegramDeliveryService.getBotUsername());
     }

@@ -23,8 +23,11 @@ public class User {
     @Column(name = "telegram_chat_id", length = 64)
     private String telegramChatId;
 
-    @Column(name = "telegram_link_token", length = 64)
+    @Column(name = "telegram_link_token", length = 64, unique = true)
     private String telegramLinkToken;
+
+    @Column(name = "telegram_link_token_expires_at")
+    private Instant telegramLinkTokenExpiresAt;
 
     @Column(nullable = false, length = 64)
     private String timezone = "UTC";
@@ -83,6 +86,14 @@ public class User {
 
     public void setTelegramLinkToken(String telegramLinkToken) {
         this.telegramLinkToken = telegramLinkToken;
+    }
+
+    public Instant getTelegramLinkTokenExpiresAt() {
+        return telegramLinkTokenExpiresAt;
+    }
+
+    public void setTelegramLinkTokenExpiresAt(Instant telegramLinkTokenExpiresAt) {
+        this.telegramLinkTokenExpiresAt = telegramLinkTokenExpiresAt;
     }
 
     public String getTimezone() {
