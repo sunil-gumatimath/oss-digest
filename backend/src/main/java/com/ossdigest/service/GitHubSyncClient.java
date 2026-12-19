@@ -51,7 +51,9 @@ public class GitHubSyncClient {
 
     public FetchResult<GitHubRelease> fetchReleases(String owner, String name, String eTag) {
         return fetchList(
-                "/repos/" + owner + "/" + name + "/releases?per_page=10",
+                "/repos/{owner}/{name}/releases?per_page=10",
+                owner,
+                name,
                 eTag,
                 new TypeReference<>() {}
         );
@@ -59,7 +61,9 @@ public class GitHubSyncClient {
 
     public FetchResult<GitHubPullRequest> fetchClosedPullRequests(String owner, String name, String eTag) {
         return fetchList(
-                "/repos/" + owner + "/" + name + "/pulls?state=closed&sort=updated&direction=desc&per_page=20",
+                "/repos/{owner}/{name}/pulls?state=closed&sort=updated&direction=desc&per_page=20",
+                owner,
+                name,
                 eTag,
                 new TypeReference<>() {}
         );
@@ -67,7 +71,9 @@ public class GitHubSyncClient {
 
     public FetchResult<GitHubIssue> fetchOpenIssues(String owner, String name, String eTag) {
         return fetchList(
-                "/repos/" + owner + "/" + name + "/issues?state=open&sort=updated&direction=desc&per_page=20",
+                "/repos/{owner}/{name}/issues?state=open&sort=updated&direction=desc&per_page=20",
+                owner,
+                name,
                 eTag,
                 new TypeReference<>() {}
         );
@@ -75,14 +81,23 @@ public class GitHubSyncClient {
 
     public FetchResult<GitHubSecurityAdvisory> fetchSecurityAdvisories(String owner, String name, String eTag) {
         return fetchList(
-                "/repos/" + owner + "/" + name + "/security-advisories?state=published&per_page=10",
+                "/repos/{owner}/{name}/security-advisories?state=published&per_page=10",
+                owner,
+                name,
                 eTag,
                 new TypeReference<>() {}
         );
     }
 
-    private <T> FetchResult<T> fetchList(String uri, String eTag, TypeReference<List<T>> typeRef) {
-        var spec = restClient.get().uri(uri);
+    private <T> FetchResult<T> fetchList(
+            String uriTemplate,
+            String owner,
+            String name,
+            String eTag,
+            TypeReference<List<T>> typeRef
+    ) {
+        var spec = restClient.get().uri(uriTemplate, owner, name);
+        String logTarget = owner + "/" + name + " (" + uriTemplate + ")";
         if (!fallbackToken.isEmpty()) {
             spec = spec.header(HttpHeaders.AUTHORIZATION, "Bearer " + fallbackToken);
         }
@@ -105,17 +120,17 @@ public class GitHubSyncClient {
                 }
                 if (status == 429 || (status == HttpStatus.FORBIDDEN.value()
                         && (retryAfter != null || (remaining != null && remaining == 0)))) {
-                    log.warn("GitHub rate limit / throttle ({}) for {}", status, uri);
+                    log.warn("GitHub rate limit / throttle ({}) for {}", status, logTarget);
                     return new FetchResult<>(false, false, true, eTag,
                             List.of(), remaining, limit, resetEpoch, retryAfter != null ? retryAfter : 60L);
                 }
                 if (status == HttpStatus.NOT_FOUND.value() || status == HttpStatus.FORBIDDEN.value()) {
-                    log.debug("GitHub returned {} for {}", status, uri);
+                    log.debug("GitHub returned {} for {}", status, logTarget);
                     return new FetchResult<>(false, false, false, eTag,
                             List.of(), remaining, limit, resetEpoch, null);
                 }
                 if (status >= 400) {
-                    log.warn("GitHub returned HTTP {} for {}", status, uri);
+                    log.warn("GitHub returned HTTP {} for {}", status, logTarget);
                     return new FetchResult<>(false, false, false, eTag,
                             List.of(), remaining, limit, resetEpoch, null);
                 }
@@ -125,13 +140,13 @@ public class GitHubSyncClient {
                     return new FetchResult<>(true, false, false, newEtag,
                             items, remaining, limit, resetEpoch, null);
                 } catch (IOException | JacksonException e) {
-                    log.warn("Failed to parse GitHub response for {}: {}", uri, e.getMessage());
+                    log.warn("Failed to parse GitHub response for {}: {}", logTarget, e.getMessage());
                     return new FetchResult<>(false, false, false, eTag,
                             List.of(), remaining, limit, resetEpoch, null);
                 }
             });
         } catch (Exception e) {
-            log.warn("GitHub request failed for {}: {}", uri, e.getMessage());
+            log.warn("GitHub request failed for {}: {}", logTarget, e.getMessage());
             return new FetchResult<>(false, false, false, eTag, List.of(), null, null, null, null);
         }
     }

@@ -10,6 +10,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
@@ -31,6 +32,7 @@ public class GitHubSyncService {
     private final GitHubSyncClient syncClient;
     private final ObjectMapper objectMapper;
     private final TransactionTemplate transactionTemplate;
+    private final TransactionTemplate requiresNewTransactionTemplate;
     private final AtomicReference<Instant> backoffUntil = new AtomicReference<>(Instant.EPOCH);
     private final AtomicBoolean syncInProgress = new AtomicBoolean(false);
 
@@ -46,6 +48,13 @@ public class GitHubSyncService {
         this.syncClient = syncClient;
         this.objectMapper = objectMapper;
         this.transactionTemplate = transactionTemplate;
+        var txManager = transactionTemplate.getTransactionManager();
+        this.requiresNewTransactionTemplate = txManager != null
+                ? new TransactionTemplate(txManager)
+                : transactionTemplate;
+        if (txManager != null) {
+            this.requiresNewTransactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        }
     }
 
     public SyncSummary syncAllRepositories() {
@@ -130,7 +139,8 @@ public class GitHubSyncService {
 
             if (releasesRes != null && releasesRes.success() && !releasesRes.notModified()) {
                 repo.setEtagReleases(releasesRes.eTag());
-                for (var release : releasesRes.items()) {
+                List<GitHubSyncClient.GitHubRelease> releases = releasesRes.items() != null ? releasesRes.items() : List.of();
+                for (var release : releases) {
                     if (release.draft()) continue;
                     String extId = String.valueOf(release.id());
                     if (saveIfNew(repo, RepoEvent.EventType.RELEASE, extId,
@@ -146,7 +156,8 @@ public class GitHubSyncService {
 
             if (prsRes != null && prsRes.success() && !prsRes.notModified()) {
                 repo.setEtagPrs(prsRes.eTag());
-                for (var pr : prsRes.items()) {
+                List<GitHubSyncClient.GitHubPullRequest> prs = prsRes.items() != null ? prsRes.items() : List.of();
+                for (var pr : prs) {
                     if (pr.mergedAt() == null) continue;
                     String extId = String.valueOf(pr.id());
                     List<String> labels = new ArrayList<>();
@@ -169,7 +180,8 @@ public class GitHubSyncService {
 
             if (issuesRes != null && issuesRes.success() && !issuesRes.notModified()) {
                 repo.setEtagIssues(issuesRes.eTag());
-                for (var issue : issuesRes.items()) {
+                List<GitHubSyncClient.GitHubIssue> issues = issuesRes.items() != null ? issuesRes.items() : List.of();
+                for (var issue : issues) {
                     if (issue.pullRequest() != null) continue;
                     int reactions = issue.reactions() != null ? issue.reactions().totalCount() : 0;
                     if (issue.comments() < ISSUE_COMMENT_THRESHOLD && reactions < ISSUE_REACTION_THRESHOLD) {
@@ -179,7 +191,7 @@ public class GitHubSyncService {
                     List<String> labels = issue.labels() == null
                             ? List.of()
                             : issue.labels().stream().map(GitHubSyncClient.Label::name).toList();
-                    Instant published = issue.updatedAt() != null ? issue.updatedAt() : issue.createdAt();
+                    Instant published = issue.createdAt() != null ? issue.createdAt() : issue.updatedAt();
                     if (saveIfNew(repo, RepoEvent.EventType.ISSUE, extId,
                             "#" + issue.number() + " " + issue.title(),
                             issue.body(),
@@ -193,7 +205,8 @@ public class GitHubSyncService {
 
             if (secRes != null && secRes.success() && !secRes.notModified()) {
                 repo.setEtagSecurity(secRes.eTag());
-                for (var adv : secRes.items()) {
+                List<GitHubSyncClient.GitHubSecurityAdvisory> advisories = secRes.items() != null ? secRes.items() : List.of();
+                for (var adv : advisories) {
                     if (adv.ghsaId() == null || adv.publishedAt() == null) continue;
                     List<String> labels = adv.severity() != null ? List.of(adv.severity()) : List.of();
                     if (saveIfNew(repo, RepoEvent.EventType.SECURITY, adv.ghsaId(),
@@ -239,8 +252,11 @@ public class GitHubSyncService {
         event.setLabelsJson(toJson(labels));
         event.setPublishedAt(publishedAt != null ? publishedAt : Instant.now());
         try {
-            repoEventRepository.saveAndFlush(event);
-            return true;
+            Boolean saved = requiresNewTransactionTemplate.execute(txStatus -> {
+                repoEventRepository.saveAndFlush(event);
+                return Boolean.TRUE;
+            });
+            return Boolean.TRUE.equals(saved);
         } catch (DataIntegrityViolationException e) {
             return false;
         }
