@@ -34,9 +34,6 @@ function consumeInitialAuthError(): string | null {
   const err = params.get('auth_error')
   if (!err) return null
   window.history.replaceState({}, '', window.location.pathname)
-  if (err === 'missing_code') {
-    return 'GitHub sign-in did not return an authorization code. Please try again.'
-  }
   return 'GitHub sign-in failed or was cancelled. Please try again.'
 }
 
