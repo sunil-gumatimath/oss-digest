@@ -27,7 +27,7 @@ public class EmailDeliveryService {
         this.restClient = builder.baseUrl("https://api.resend.com").build();
         this.apiKey = apiKey;
         this.fromEmail = fromEmail;
-        this.frontendUrl = frontendUrl;
+        this.frontendUrl = frontendUrl != null ? frontendUrl.replaceAll("/+$", "") : "";
     }
 
     public boolean isConfigured() {
@@ -70,14 +70,24 @@ public class EmailDeliveryService {
             sb.append("<div style=\"font-family:'Space Grotesk',Inter,system-ui,sans-serif;font-weight:500;font-size:17px;letter-spacing:-0.015em;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid rgba(255,255,255,0.08);\">")
                     .append("<a href=\"https://github.com/").append(repo).append("\" style=\"color:#fafafa;text-decoration:none;\">")
                     .append(repo).append("</a></div>");
+            if (section.summaryMarkdown() != null && !section.summaryMarkdown().isBlank()) {
+                sb.append("<div style=\"margin:0 0 12px;color:#d4d4d8;font-size:13px;line-height:1.6;white-space:pre-line;\">")
+                        .append(HtmlUtils.htmlEscape(section.summaryMarkdown().trim()))
+                        .append("</div>");
+            }
             sb.append("<ul style=\"margin:0 0 14px;padding-left:0;list-style:none;font-size:14px;line-height:1.6;\">");
             for (var item : section.highlights()) {
+                String safeTitle = HtmlUtils.htmlEscape(item.title() != null ? item.title() : "");
                 sb.append("<li style=\"margin-bottom:8px;\">")
                         .append("<span style=\"display:inline-block;padding:2px 6px;margin-right:8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px;letter-spacing:0.1em;text-transform:uppercase;background:#2a1d4a;color:#ac8dff;border:1px solid rgba(172,141,255,0.35);\">")
-                        .append(HtmlUtils.htmlEscape(item.eventType())).append("</span>")
-                        .append("<a href=\"").append(HtmlUtils.htmlEscape(item.url())).append("\" style=\"color:#fafafa;text-decoration:none;\">")
-                        .append(HtmlUtils.htmlEscape(item.title())).append("</a>")
-                        .append("</li>");
+                        .append(HtmlUtils.htmlEscape(item.eventType())).append("</span>");
+                if (isSafeHttpUrl(item.url())) {
+                    sb.append("<a href=\"").append(HtmlUtils.htmlEscape(item.url())).append("\" style=\"color:#fafafa;text-decoration:none;\">")
+                            .append(safeTitle).append("</a>");
+                } else {
+                    sb.append("<span style=\"color:#fafafa;\">").append(safeTitle).append("</span>");
+                }
+                sb.append("</li>");
             }
             sb.append("</ul>");
             sb.append("<div style=\"font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#71717a;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);\">")
@@ -93,11 +103,24 @@ public class EmailDeliveryService {
         return sb.toString();
     }
 
+    static boolean isSafeHttpUrl(String url) {
+        return url != null && (url.startsWith("https://") || url.startsWith("http://"));
+    }
+
     public record RepoDigestSection(
             String repoFullName,
             List<SummarizationService.HighlightItem> highlights,
             String pauseUrl,
-            String unsubscribeUrl
+            String unsubscribeUrl,
+            String summaryMarkdown
     ) {
+        public RepoDigestSection(
+                String repoFullName,
+                List<SummarizationService.HighlightItem> highlights,
+                String pauseUrl,
+                String unsubscribeUrl
+        ) {
+            this(repoFullName, highlights, pauseUrl, unsubscribeUrl, "");
+        }
     }
 }

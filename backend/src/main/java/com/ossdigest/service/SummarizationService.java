@@ -79,6 +79,20 @@ public class SummarizationService {
         return new PeriodWindow(start, start.plus(Duration.ofDays(7)));
     }
 
+    public PeriodWindow previousCompletedPeriodWindow(RepoSummary.PeriodType periodType, ZoneId zone) {
+        ZoneId resolvedZone = zone != null ? zone : ZoneOffset.UTC;
+        LocalDate todayLocal = LocalDate.now(resolvedZone);
+        if (periodType == RepoSummary.PeriodType.DAILY) {
+            Instant start = todayLocal.minusDays(1).atStartOfDay(resolvedZone).toInstant();
+            Instant end = todayLocal.atStartOfDay(resolvedZone).toInstant();
+            return new PeriodWindow(start, end);
+        }
+        LocalDate thisMonday = todayLocal.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        Instant start = thisMonday.minusWeeks(1).atStartOfDay(resolvedZone).toInstant();
+        Instant end = thisMonday.atStartOfDay(resolvedZone).toInstant();
+        return new PeriodWindow(start, end);
+    }
+
     @Transactional
     public Optional<RepoSummary> getOrGenerateSummary(
             Repository repo,

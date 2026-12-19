@@ -54,7 +54,7 @@ public class DigestDeliveryService {
         this.emailDeliveryService = emailDeliveryService;
         this.telegramDeliveryService = telegramDeliveryService;
         this.jwtService = jwtService;
-        this.frontendUrl = frontendUrl;
+        this.frontendUrl = frontendUrl != null ? frontendUrl.replaceAll("/+$", "") : "";
     }
 
     public void deliverDueDigests() {
@@ -72,7 +72,7 @@ public class DigestDeliveryService {
                 if (periodType == RepoSummary.PeriodType.WEEKLY && localNow.getDayOfWeek() != DayOfWeek.MONDAY) {
                     continue;
                 }
-                var window = summarizationService.currentPeriodWindow(periodType);
+                var window = summarizationService.previousCompletedPeriodWindow(periodType, zone);
                 deliverToUser(user, periodType, window, false);
             } catch (Exception e) {
                 log.warn("Digest delivery failed for user {}: {}", user.getUsername(), e.getMessage());
@@ -86,6 +86,17 @@ public class DigestDeliveryService {
             SummarizationService.PeriodWindow window,
             boolean forceTest
     ) {
+        boolean emailConfigured = user.getEmail() != null && !user.getEmail().isBlank() && emailDeliveryService.isConfigured();
+        boolean telegramConfigured = user.getTelegramChatId() != null && !user.getTelegramChatId().isBlank() && telegramDeliveryService.isConfigured();
+        boolean emailEligible = emailConfigured && (forceTest || !deliveryRepository.existsByUserIdAndChannelAndPeriodStartAndStatusIn(
+                user.getId(), DigestDelivery.Channel.EMAIL, window.start(), TERMINAL_STATUSES));
+        boolean telegramEligible = telegramConfigured && (forceTest || !deliveryRepository.existsByUserIdAndChannelAndPeriodStartAndStatusIn(
+                user.getId(), DigestDelivery.Channel.TELEGRAM, window.start(), TERMINAL_STATUSES));
+
+        if (!emailEligible && !telegramEligible) {
+            return new DeliveryResult(false, false, "No delivery channel configured or already sent");
+        }
+
         List<Subscription> activeSubs = subscriptionRepository.findByUserIdOrderByCreatedAtDesc(user.getId())
                 .stream()
                 .filter(s -> !s.isPaused())
@@ -97,8 +108,10 @@ public class DigestDeliveryService {
                     sub, periodType, window.start(), window.end());
             if (summaryOpt.isEmpty()) continue;
 
-            List<SummarizationService.HighlightItem> highlights = summaryOpt.get().highlights();
-            if (highlights.isEmpty()) continue;
+            var summary = summaryOpt.get();
+            List<SummarizationService.HighlightItem> highlights = summary.highlights();
+            String summaryMarkdown = summary.summaryMarkdown() != null ? summary.summaryMarkdown() : "";
+            if (highlights.isEmpty() && summaryMarkdown.isBlank()) continue;
 
             String pauseToken = jwtService.generateSubscriptionActionToken(user.getId(), sub.getId(), "pause");
             String unsubToken = jwtService.generateSubscriptionActionToken(user.getId(), sub.getId(), "unsubscribe");
@@ -108,13 +121,19 @@ public class DigestDeliveryService {
                     sub.getRepository().getFullName(),
                     highlights,
                     pauseUrl,
-                    unsubUrl
+                    unsubUrl,
+                    summaryMarkdown
             ));
         }
 
         if (sections.isEmpty()) {
             if (!forceTest) {
-                recordDeliveryIfNotTerminal(user, DigestDelivery.Channel.EMAIL, window, DigestDelivery.Status.SKIPPED, null);
+                if (emailEligible) {
+                    recordDeliveryIfNotTerminal(user, DigestDelivery.Channel.EMAIL, window, DigestDelivery.Status.SKIPPED, null);
+                }
+                if (telegramEligible) {
+                    recordDeliveryIfNotTerminal(user, DigestDelivery.Channel.TELEGRAM, window, DigestDelivery.Status.SKIPPED, null);
+                }
             }
             return new DeliveryResult(false, false, "No qualifying activity to send");
         }
@@ -124,42 +143,36 @@ public class DigestDeliveryService {
         boolean emailFailed = false;
         boolean telegramFailed = false;
 
-        if (user.getEmail() != null && !user.getEmail().isBlank() && emailDeliveryService.isConfigured()) {
-            if (forceTest || !deliveryRepository.existsByUserIdAndChannelAndPeriodStartAndStatusIn(
-                    user.getId(), DigestDelivery.Channel.EMAIL, window.start(), TERMINAL_STATUSES)) {
-                try {
-                    emailDeliveryService.sendDigest(user.getEmail(), user.getUsername(), sections);
-                    emailSent = true;
-                    if (!forceTest) {
-                        recordDelivery(user, DigestDelivery.Channel.EMAIL, window, DigestDelivery.Status.SENT, null);
-                    }
-                } catch (Exception e) {
-                    emailFailed = true;
-                    log.warn("Email delivery failed for user {}: {}", user.getUsername(), e.getMessage());
-                    if (!forceTest) {
-                        recordDelivery(user, DigestDelivery.Channel.EMAIL, window, DigestDelivery.Status.FAILED,
-                                sanitizeError(e.getMessage()));
-                    }
+        if (emailEligible) {
+            try {
+                emailDeliveryService.sendDigest(user.getEmail(), user.getUsername(), sections);
+                emailSent = true;
+                if (!forceTest) {
+                    recordDelivery(user, DigestDelivery.Channel.EMAIL, window, DigestDelivery.Status.SENT, null);
+                }
+            } catch (Exception e) {
+                emailFailed = true;
+                log.warn("Email delivery failed for user {}: {}", user.getUsername(), e.getMessage());
+                if (!forceTest) {
+                    recordDelivery(user, DigestDelivery.Channel.EMAIL, window, DigestDelivery.Status.FAILED,
+                            sanitizeError(e.getMessage()));
                 }
             }
         }
 
-        if (user.getTelegramChatId() != null && !user.getTelegramChatId().isBlank() && telegramDeliveryService.isConfigured()) {
-            if (forceTest || !deliveryRepository.existsByUserIdAndChannelAndPeriodStartAndStatusIn(
-                    user.getId(), DigestDelivery.Channel.TELEGRAM, window.start(), TERMINAL_STATUSES)) {
-                try {
-                    telegramDeliveryService.sendDigest(user.getTelegramChatId(), sections);
-                    telegramSent = true;
-                    if (!forceTest) {
-                        recordDelivery(user, DigestDelivery.Channel.TELEGRAM, window, DigestDelivery.Status.SENT, null);
-                    }
-                } catch (Exception e) {
-                    telegramFailed = true;
-                    log.warn("Telegram delivery failed for user {}: {}", user.getUsername(), e.getMessage());
-                    if (!forceTest) {
-                        recordDelivery(user, DigestDelivery.Channel.TELEGRAM, window, DigestDelivery.Status.FAILED,
-                                sanitizeError(e.getMessage()));
-                    }
+        if (telegramEligible) {
+            try {
+                telegramDeliveryService.sendDigest(user.getTelegramChatId(), sections);
+                telegramSent = true;
+                if (!forceTest) {
+                    recordDelivery(user, DigestDelivery.Channel.TELEGRAM, window, DigestDelivery.Status.SENT, null);
+                }
+            } catch (Exception e) {
+                telegramFailed = true;
+                log.warn("Telegram delivery failed for user {}: {}", user.getUsername(), e.getMessage());
+                if (!forceTest) {
+                    recordDelivery(user, DigestDelivery.Channel.TELEGRAM, window, DigestDelivery.Status.FAILED,
+                            sanitizeError(e.getMessage()));
                 }
             }
         }
