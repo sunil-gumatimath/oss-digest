@@ -15,11 +15,6 @@ public interface RepoEventRepository extends JpaRepository<RepoEvent, Long> {
 
     List<RepoEvent> findByRepositoryIdOrderByPublishedAtDesc(Long repositoryId);
 
-    List<RepoEvent> findByRepositoryIdAndPublishedAtAfterOrderByPublishedAtDesc(
-            Long repositoryId,
-            Instant after
-    );
-
     List<RepoEvent> findByRepositoryIdAndPublishedAtGreaterThanEqualAndPublishedAtLessThanOrderByPublishedAtDesc(
             Long repositoryId,
             Instant startInclusive,
