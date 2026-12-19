@@ -224,4 +224,11 @@ cd frontend
 npm run build
 ```
 
-The frontend package currently has no test or lint scripts. CI runs all backend Maven tests and the frontend type-check/build.
+Run the frontend tests:
+
+```bash
+cd frontend
+npm test
+```
+
+CI runs all backend Maven tests and the frontend type-check/build.
