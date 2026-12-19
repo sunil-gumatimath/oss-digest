@@ -2,6 +2,7 @@ package com.ossdigest.controller;
 
 import com.ossdigest.model.User;
 import com.ossdigest.service.GitHubClient;
+import com.ossdigest.service.TokenEncryptionService;
 import com.ossdigest.repository.UserRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -18,10 +19,16 @@ public class GitHubController {
 
     private final UserRepository userRepository;
     private final GitHubClient gitHubClient;
+    private final TokenEncryptionService tokenEncryptionService;
 
-    public GitHubController(UserRepository userRepository, GitHubClient gitHubClient) {
+    public GitHubController(
+            UserRepository userRepository,
+            GitHubClient gitHubClient,
+            TokenEncryptionService tokenEncryptionService
+    ) {
         this.userRepository = userRepository;
         this.gitHubClient = gitHubClient;
+        this.tokenEncryptionService = tokenEncryptionService;
     }
 
     @GetMapping("/stars")
@@ -31,6 +38,6 @@ public class GitHubController {
         }
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
-        return gitHubClient.getStarredRepos(user.getGithubAccessToken());
+        return gitHubClient.getStarredRepos(tokenEncryptionService.decrypt(user.getGithubAccessToken()));
     }
 }

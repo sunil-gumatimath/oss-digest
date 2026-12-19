@@ -4,6 +4,7 @@ import com.ossdigest.model.Repository;
 import com.ossdigest.model.Subscription;
 import com.ossdigest.model.User;
 import com.ossdigest.service.GitHubClient;
+import com.ossdigest.service.TokenEncryptionService;
 import com.ossdigest.repository.RepositoryRepository;
 import com.ossdigest.repository.SubscriptionRepository;
 import com.ossdigest.repository.SubscriptionSummaryRepository;
@@ -18,29 +19,35 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.regex.Pattern;
 
 @RestController
 @RequestMapping("/api/subscriptions")
 public class SubscriptionController {
+
+    private static final Pattern REPO_SEGMENT_PATTERN = Pattern.compile("^[a-zA-Z0-9._-]+$");
 
     private final SubscriptionRepository subscriptionRepository;
     private final SubscriptionSummaryRepository subscriptionSummaryRepository;
     private final RepositoryRepository repositoryRepository;
     private final UserRepository userRepository;
     private final GitHubClient gitHubClient;
+    private final TokenEncryptionService tokenEncryptionService;
 
     public SubscriptionController(
             SubscriptionRepository subscriptionRepository,
             SubscriptionSummaryRepository subscriptionSummaryRepository,
             RepositoryRepository repositoryRepository,
             UserRepository userRepository,
-            GitHubClient gitHubClient
+            GitHubClient gitHubClient,
+            TokenEncryptionService tokenEncryptionService
     ) {
         this.subscriptionRepository = subscriptionRepository;
         this.subscriptionSummaryRepository = subscriptionSummaryRepository;
         this.repositoryRepository = repositoryRepository;
         this.userRepository = userRepository;
         this.gitHubClient = gitHubClient;
+        this.tokenEncryptionService = tokenEncryptionService;
     }
 
     @GetMapping
@@ -65,14 +72,16 @@ public class SubscriptionController {
 
         String normalized = request.repo().trim();
         String[] parts = normalized.split("/");
-        if (parts.length != 2 || parts[0].isBlank() || parts[1].isBlank()) {
+        if (parts.length != 2
+                || !isValidRepoSegment(parts[0])
+                || !isValidRepoSegment(parts[1])) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Repository must be in owner/name format");
         }
 
         GitHubClient.RepoInfo repoInfo = gitHubClient.validatePublicRepo(
                 parts[0],
                 parts[1],
-                user.getGithubAccessToken()
+                tokenEncryptionService.decrypt(user.getGithubAccessToken())
         );
 
         Repository repository = repositoryRepository.findByFullNameIgnoreCase(repoInfo.fullName())
@@ -139,6 +148,14 @@ public class SubscriptionController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Subscription not found"));
         subscriptionSummaryRepository.deleteBySubscriptionId(sub.getId());
         subscriptionRepository.delete(sub);
+    }
+
+    private boolean isValidRepoSegment(String segment) {
+        return segment != null
+                && !segment.isBlank()
+                && !".".equals(segment)
+                && !"..".equals(segment)
+                && REPO_SEGMENT_PATTERN.matcher(segment).matches();
     }
 
     private Long requireUserId(Authentication authentication) {

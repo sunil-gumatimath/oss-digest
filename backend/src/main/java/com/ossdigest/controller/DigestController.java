@@ -9,6 +9,7 @@ import com.ossdigest.repository.SubscriptionRepository;
 import com.ossdigest.repository.SubscriptionSummaryRepository;
 import com.ossdigest.repository.UserRepository;
 import com.ossdigest.service.DigestDeliveryService;
+import com.ossdigest.service.RequestRateLimiter;
 import com.ossdigest.service.SummarizationService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -19,6 +20,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 
@@ -32,6 +34,7 @@ public class DigestController {
     private final UserRepository userRepository;
     private final SummarizationService summarizationService;
     private final DigestDeliveryService digestDeliveryService;
+    private final RequestRateLimiter rateLimiter;
     private final ObjectMapper objectMapper;
 
     public DigestController(
@@ -41,6 +44,7 @@ public class DigestController {
             UserRepository userRepository,
             SummarizationService summarizationService,
             DigestDeliveryService digestDeliveryService,
+            RequestRateLimiter rateLimiter,
             ObjectMapper objectMapper
     ) {
         this.subscriptionRepository = subscriptionRepository;
@@ -49,6 +53,7 @@ public class DigestController {
         this.userRepository = userRepository;
         this.summarizationService = summarizationService;
         this.digestDeliveryService = digestDeliveryService;
+        this.rateLimiter = rateLimiter;
         this.objectMapper = objectMapper;
     }
 
@@ -110,6 +115,8 @@ public class DigestController {
             @RequestParam(required = false) String repo
     ) {
         Long userId = requireUserId(authentication);
+        rateLimiter.checkLimit("digest-gen:" + userId, 5, Duration.ofMinutes(1),
+                "Too many digest generation requests. Please wait a minute.");
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
 
@@ -134,6 +141,8 @@ public class DigestController {
     @PostMapping("/send-test")
     public DigestDeliveryService.DeliveryResult sendTestDigest(Authentication authentication) {
         Long userId = requireUserId(authentication);
+        rateLimiter.checkLimit("digest-test:" + userId, 3, Duration.ofMinutes(1),
+                "Too many test digest requests. Please wait a minute.");
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
 

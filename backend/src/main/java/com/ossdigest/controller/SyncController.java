@@ -6,11 +6,13 @@ import com.ossdigest.repository.RepoEventRepository;
 import com.ossdigest.repository.SubscriptionRepository;
 import com.ossdigest.service.EventFilterService;
 import com.ossdigest.service.GitHubSyncService;
+import com.ossdigest.service.RequestRateLimiter;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
@@ -22,22 +24,29 @@ public class SyncController {
     private final SubscriptionRepository subscriptionRepository;
     private final RepoEventRepository repoEventRepository;
     private final EventFilterService eventFilterService;
+    private final RequestRateLimiter rateLimiter;
 
     public SyncController(
             GitHubSyncService syncService,
             SubscriptionRepository subscriptionRepository,
             RepoEventRepository repoEventRepository,
-            EventFilterService eventFilterService
+            EventFilterService eventFilterService,
+            RequestRateLimiter rateLimiter
     ) {
         this.syncService = syncService;
         this.subscriptionRepository = subscriptionRepository;
         this.repoEventRepository = repoEventRepository;
         this.eventFilterService = eventFilterService;
+        this.rateLimiter = rateLimiter;
     }
 
     @PostMapping("/sync/trigger")
     public GitHubSyncService.SyncSummary triggerSync(Authentication authentication) {
-        requireUserId(authentication);
+        Long userId = requireUserId(authentication);
+        rateLimiter.checkLimit("sync:user:" + userId, 1, Duration.ofSeconds(60),
+                "Sync was triggered recently. Please wait a minute before trying again.");
+        rateLimiter.checkLimit("sync:global", 1, Duration.ofSeconds(30),
+                "A repository sync ran very recently. Please try again shortly.");
         return syncService.syncAllRepositories();
     }
 

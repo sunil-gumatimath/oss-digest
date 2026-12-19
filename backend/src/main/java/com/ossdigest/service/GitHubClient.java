@@ -38,7 +38,23 @@ public class GitHubClient {
     }
 
     public RepoInfo validatePublicRepo(String owner, String name, String userToken) {
-        String token = isUsableToken(userToken) ? userToken.trim() : fallbackToken;
+        boolean usingUserToken = isUsableToken(userToken);
+        String token = usingUserToken ? userToken.trim() : fallbackToken;
+        try {
+            return fetchPublicRepo(owner, name, token);
+        } catch (HttpClientErrorException.Unauthorized e) {
+            if (usingUserToken) {
+                try {
+                    return fetchPublicRepo(owner, name, fallbackToken);
+                } catch (HttpClientErrorException.Unauthorized retryEx) {
+                    throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub API error: " + retryEx.getStatusCode());
+                }
+            }
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub API error: " + e.getStatusCode());
+        }
+    }
+
+    private RepoInfo fetchPublicRepo(String owner, String name, String token) {
         try {
             var spec = restClient.get().uri("/repos/{owner}/{name}", owner, name);
             if (!token.isBlank()) {
@@ -51,6 +67,8 @@ public class GitHubClient {
             return new RepoInfo(repo.owner().login(), repo.name(), repo.fullName());
         } catch (HttpClientErrorException.NotFound e) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "GitHub repository not found: " + owner + "/" + name);
+        } catch (HttpClientErrorException.Unauthorized e) {
+            throw e;
         } catch (HttpClientErrorException e) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub API error: " + e.getStatusCode());
         }

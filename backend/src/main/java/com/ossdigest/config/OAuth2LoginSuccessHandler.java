@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.ossdigest.model.User;
 import com.ossdigest.repository.UserRepository;
 import com.ossdigest.service.AuthCodeService;
+import com.ossdigest.service.TokenEncryptionService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -33,6 +34,7 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
 
     private final UserRepository userRepository;
     private final AuthCodeService authCodeService;
+    private final TokenEncryptionService tokenEncryptionService;
     private final OAuth2AuthorizedClientService authorizedClientService;
     private final RestClient githubRestClient;
     private final String frontendUrl;
@@ -40,12 +42,14 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
     public OAuth2LoginSuccessHandler(
             UserRepository userRepository,
             AuthCodeService authCodeService,
+            TokenEncryptionService tokenEncryptionService,
             OAuth2AuthorizedClientService authorizedClientService,
             RestClient.Builder restClientBuilder,
             @Value("${app.frontend-url:http://localhost:5173}") String frontendUrl
     ) {
         this.userRepository = userRepository;
         this.authCodeService = authCodeService;
+        this.tokenEncryptionService = tokenEncryptionService;
         this.authorizedClientService = authorizedClientService;
         this.githubRestClient = restClientBuilder
                 .baseUrl("https://api.github.com")
@@ -91,7 +95,7 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
             user.setEmail(email);
         }
         if (accessToken != null) {
-            user.setGithubAccessToken(accessToken);
+            user.setGithubAccessToken(tokenEncryptionService.encrypt(accessToken));
         }
         user = userRepository.save(user);
 
