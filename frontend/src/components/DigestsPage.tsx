@@ -301,6 +301,8 @@ export function DigestsPage({
   )
   const [searchQuery, setSearchQuery] = useState('')
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [subsError, setSubsError] = useState<string | null>(null)
   const [generating, setGenerating] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -313,6 +315,7 @@ export function DigestsPage({
   const loadDigests = (repoFilter: string) => {
     const requestId = ++digestRequestRef.current
     setError(null)
+    setLoadFailed(false)
     setLoading(true)
     return api
       .listDigests(repoFilter || undefined)
@@ -323,6 +326,7 @@ export function DigestsPage({
       })
       .catch((err: Error) => {
         if (digestRequestRef.current === requestId) {
+          setLoadFailed(true)
           setError(err.message)
         }
       })
@@ -338,10 +342,11 @@ export function DigestsPage({
       .listSubscriptions()
       .then((subs) => {
         setRepos(subs)
+        setSubsError(null)
         onRepoCountChange?.(subs.length)
       })
       .catch((err: Error) => {
-        setError((prev) => prev ?? `Could not load repositories. ${err.message}`)
+        setSubsError(`Could not load repositories. ${err.message}`)
       })
     loadDigests('')
   }, [onRepoCountChange])
@@ -371,10 +376,11 @@ export function DigestsPage({
             : `No qualifying new activity found for active repositories in the current ${generatePeriod.toLowerCase()} window. Try running "Sync now" on the Repositories tab first.`,
         )
       } else {
+        const dispatchLabel = generated.length === 1 ? 'digest dispatch' : 'digest dispatches'
         setNotice(
           selectedRepo
-            ? `Generated ${generated.length} ${generatePeriod.toLowerCase()} digest dispatch(es) for ${selectedRepo}.`
-            : `Generated ${generated.length} ${generatePeriod.toLowerCase()} digest dispatch(es).`,
+            ? `Generated ${generated.length} ${generatePeriod.toLowerCase()} ${dispatchLabel} for ${selectedRepo}.`
+            : `Generated ${generated.length} ${generatePeriod.toLowerCase()} ${dispatchLabel}.`,
         )
       }
     } catch (err) {
@@ -437,7 +443,12 @@ export function DigestsPage({
           <button
             type="button"
             onClick={handleGenerate}
-            disabled={generating}
+            disabled={generating || (repos.length === 0 && !subsError)}
+            title={
+              repos.length === 0 && !subsError
+                ? 'Follow a repository first to generate digests'
+                : undefined
+            }
             aria-busy={generating}
             className="gh-btn-primary"
           >
@@ -453,7 +464,23 @@ export function DigestsPage({
     >
       <div className="space-y-4">
         {notice && <NoticeBanner message={notice} onDismiss={() => setNotice(null)} />}
-        {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
+        {subsError && <ErrorBanner message={subsError} onDismiss={() => setSubsError(null)} />}
+        {error && (
+          <div className="space-y-2">
+            <ErrorBanner message={error} onDismiss={() => setError(null)} />
+            {loadFailed && digests.length === 0 && !loading && (
+              <div>
+                <button
+                  type="button"
+                  onClick={() => loadDigests(selectedRepo)}
+                  className="gh-btn gh-btn-sm"
+                >
+                  Retry loading digests
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Filter Bar */}
         <div className="gh-box p-3 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -513,7 +540,7 @@ export function DigestsPage({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search dispatches..."
                 aria-label="Search dispatches"
-                className="gh-input !pl-8 !text-[13px]"
+                className="gh-input pl-8 text-[13px]"
               />
             </div>
           </div>
@@ -554,7 +581,21 @@ export function DigestsPage({
                   <span>Go to Repositories</span>
                 </button>
               </div>
-            ) : null}
+            ) : (
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('')
+                    setPeriodFilter('ALL')
+                    if (selectedRepo) handleFilterChange('')
+                  }}
+                  className="gh-btn"
+                >
+                  Clear filters
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="space-y-4">
@@ -566,15 +607,17 @@ export function DigestsPage({
                 <div className="gh-box-header flex flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2.5">
                     <RepoIcon className="size-4 shrink-0 text-fg-muted" />
-                    <a
-                      href={`https://github.com/${digest.repoFullName}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="gh-mono inline-flex items-center gap-1 text-[14px] font-semibold text-accent hover:underline break-all"
-                    >
-                      <span>{digest.repoFullName}</span>
-                      <ExternalLinkIcon className="size-3 shrink-0 text-fg-subtle" />
-                    </a>
+                    <h2 className="min-w-0 text-[14px] font-semibold">
+                      <a
+                        href={`https://github.com/${digest.repoFullName}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="gh-mono inline-flex items-center gap-1 text-accent hover:underline break-all"
+                      >
+                        <span>{digest.repoFullName}</span>
+                        <ExternalLinkIcon className="size-3 shrink-0 text-fg-subtle" />
+                      </a>
+                    </h2>
                     <span
                       className={`gh-label ${
                         digest.periodType === 'WEEKLY' ? 'gh-label-done' : 'gh-label-accent'
@@ -585,8 +628,8 @@ export function DigestsPage({
                   </div>
 
                   <div className="flex items-center gap-3 text-[12px] text-fg-muted">
-                    <span className="gh-mono">
-                      {formatPeriodRange(digest.periodStart, digest.periodEnd, digest.periodType)}
+                    <span className="gh-mono" title="Digest window (UTC)">
+                      {formatPeriodRange(digest.periodStart, digest.periodEnd, digest.periodType)} UTC
                     </span>
                     {digest.highlights.length > 0 && (
                       <span className="gh-counter">{digest.highlights.length}</span>
