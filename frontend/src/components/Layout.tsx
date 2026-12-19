@@ -134,7 +134,7 @@ export function EventTypeBadge({ eventType }: { eventType: string }) {
   )
 }
 
-export function ThemeToggleButton({
+function ThemeToggleButton({
   theme,
   onToggle,
 }: {
