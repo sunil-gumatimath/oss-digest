@@ -291,13 +291,13 @@ export function Navbar({
               className="flex shrink-0 items-center gap-2 text-fg hover:opacity-85"
             >
               <img src="/logo.svg" alt="" className="size-6 rounded-[6px]" width="24" height="24" />
-              <span className="text-[15px] font-semibold tracking-tight">repowatch</span>
+              <span className="text-[15px] font-semibold tracking-tight">RepoWatch</span>
             </a>
 
             {user ? (
-              <div className="hidden items-center gap-2 text-[13px] text-fg-muted sm:flex">
+              <div className="flex items-center gap-1.5 text-[13px] text-fg-muted min-w-0">
                 <span>/</span>
-                <span className="gh-mono truncate max-w-44 font-medium text-fg">
+                <span className="gh-mono truncate max-w-28 sm:max-w-44 font-medium text-fg">
                   @{user.username}
                 </span>
               </div>
@@ -455,7 +455,7 @@ export function Footer({
       <div className="gh-container flex flex-col items-start justify-between gap-3 py-5 sm:flex-row sm:items-center">
         <div className="flex flex-wrap items-center gap-2.5">
           <img src="/logo.svg" alt="" className="size-4 rounded-[4px]" width="16" height="16" />
-          <span className="font-semibold text-fg">repowatch</span>
+          <span className="font-semibold text-fg">RepoWatch</span>
           <span>·</span>
           <span>Public repositories only · Read-only GitHub OAuth</span>
         </div>

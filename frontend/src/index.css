@@ -19,7 +19,7 @@
 
     --fg-default: #1f2328;
     --fg-muted: #656d76;
-    --fg-subtle: #6e7781;
+    --fg-subtle: #636c76;
     --fg-on-emphasis: #ffffff;
 
     --accent-fg: #0969da;
@@ -80,7 +80,7 @@
     --done-fg: #a371f7;
     --done-subtle: rgba(163, 113, 247, 0.15);
 
-    --danger-fg: #f85149;
+    --danger-fg: #ff7b72;
     --danger-emphasis: #da3633;
     --danger-subtle: rgba(248, 81, 73, 0.15);
 
@@ -161,6 +161,7 @@
   --font-mono: var(--font-mono);
 }
 
+@layer components {
 .gh-container {
   margin-inline: auto;
   width: 100%;
@@ -495,6 +496,7 @@ option {
 
 .gh-skip-link:focus-visible {
   transform: translateY(0);
+}
 }
 
 @media (prefers-reduced-motion: reduce) {

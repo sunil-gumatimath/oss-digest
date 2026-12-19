@@ -43,6 +43,7 @@ export default function App() {
   const [authChecked, setAuthChecked] = useState(false)
   const [authError, setAuthError] = useState<string | null>(readInitialAuthError)
   const [meError, setMeError] = useState<string | null>(null)
+  const [callbackSlow, setCallbackSlow] = useState(false)
   const meInFlightRef = useRef<Promise<void> | null>(null)
   const { theme, toggle: toggleTheme } = useTheme()
 
@@ -52,6 +53,15 @@ export default function App() {
       window.history.replaceState({}, '', window.location.pathname)
     }
   }, [])
+
+  useEffect(() => {
+    if (route !== '/auth/callback') {
+      setCallbackSlow(false)
+      return
+    }
+    const timer = window.setTimeout(() => setCallbackSlow(true), 10000)
+    return () => window.clearTimeout(timer)
+  }, [route])
 
   useEffect(() => {
     const onPopState = () => setRoute(getCurrentRoute())
@@ -195,31 +205,50 @@ export default function App() {
 
   if (route === '/auth/callback' || (!authChecked && getToken())) {
     return (
-      <div className="bg-canvas min-h-screen flex flex-col items-center justify-center gap-4 px-6">
-        <div className="gh-box max-w-md w-full p-6 text-center space-y-2.5">
+      <main
+        id="main-content"
+        className="bg-canvas min-h-screen flex flex-col items-center justify-center gap-4 px-6"
+      >
+        <div className="gh-box max-w-md w-full p-6 text-center space-y-2.5" role="status" aria-live="polite">
           <div className="gh-mono text-[11px] font-semibold uppercase tracking-wider text-accent">
             GitHub OAuth
           </div>
-          <p className="text-[18px] font-semibold text-fg">Signing you in with GitHub…</p>
+          <h1 className="text-[18px] font-semibold text-fg">Signing you in with GitHub…</h1>
           <p className="text-[13px] text-fg-muted">
             Exchanging your authorization code and loading your workspace.
           </p>
+          {callbackSlow && (
+            <div className="pt-2 space-y-2">
+              <p className="text-[12px] text-fg-muted">
+                This is taking longer than expected. The server may be unreachable.
+              </p>
+              <button type="button" onClick={handleLogout} className="gh-btn gh-btn-sm">
+                Back to home
+              </button>
+            </div>
+          )}
         </div>
-      </div>
+      </main>
     )
   }
 
   if (!user && meError && getToken()) {
     return (
-      <div className="bg-canvas min-h-screen flex flex-col items-center justify-center gap-4 px-6">
+      <main
+        id="main-content"
+        className="bg-canvas min-h-screen flex flex-col items-center justify-center gap-4 px-6"
+      >
         <div className="gh-box max-w-md w-full p-6 space-y-4">
           <div className="space-y-1">
             <div className="gh-mono text-[11px] font-semibold uppercase tracking-wider text-danger">
               Workspace unavailable
             </div>
-            <p className="text-[16px] font-semibold text-fg">Could not load your account</p>
+            <h1 className="text-[16px] font-semibold text-fg">Could not load your account</h1>
           </div>
           <ErrorBanner message={meError} />
+          <p className="text-[12px] text-fg-muted">
+            Check your network connection or try again in a moment.
+          </p>
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" onClick={() => loadWorkspaceUser()} className="gh-btn-primary">
               Retry
@@ -229,7 +258,7 @@ export default function App() {
             </button>
           </div>
         </div>
-      </div>
+      </main>
     )
   }
 

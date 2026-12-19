@@ -188,7 +188,7 @@ export function LandingPage({
                 <div className="flex flex-wrap items-center gap-3 pt-1">
                   <a href="/oauth2/authorization/github" className="gh-btn-primary gh-btn-lg">
                     <GitHubIcon className="size-4" />
-                    <span>Continue with GitHub</span>
+                    <span>Sign in with GitHub</span>
                   </a>
                   <a href="#sample-digest" className="gh-btn gh-btn-lg">
                     <span>Inspect sample digest</span>
@@ -274,7 +274,7 @@ export function LandingPage({
                 </p>
               </div>
               <span className="gh-mono text-[12px] text-fg-muted">
-                Window: Dec 07 – Dec 14 · Max 5 highlights / repo
+                Sample 7-day window · Max 5 highlights / repo
               </span>
             </div>
 
@@ -316,7 +316,7 @@ export function LandingPage({
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="Filter repos or releases..."
                     aria-label="Filter sample highlights"
-                    className="gh-input !pl-8 !text-[13px]"
+                    className="gh-input pl-8 text-[13px]"
                   />
                 </div>
               </div>
@@ -366,7 +366,7 @@ export function LandingPage({
                         </p>
                       </div>
 
-                      <span className="shrink-0 text-[12px] text-fg-subtle sm:pt-1">
+                      <span className="shrink-0 text-[12px] text-fg-muted sm:pt-1">
                         {item.date}
                       </span>
                     </li>
