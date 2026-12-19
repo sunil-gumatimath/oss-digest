@@ -6,6 +6,7 @@ import {
   GitPullRequestIcon,
   InboxIcon,
   IssueOpenedIcon,
+  LogoMark,
   MoonIcon,
   RepoIcon,
   ShieldIcon,
@@ -290,7 +291,7 @@ export function Navbar({
               }}
               className="flex shrink-0 items-center gap-2 text-fg hover:opacity-85"
             >
-              <img src="/logo.svg" alt="" className="size-6 rounded-[6px]" width="24" height="24" />
+              <LogoMark className="size-6 shrink-0 text-fg" />
               <span className="text-[15px] font-semibold tracking-tight">RepoWatch</span>
             </a>
 
@@ -454,7 +455,7 @@ export function Footer({
     <footer className="border-t border-border-muted bg-canvas text-[12px] text-fg-muted">
       <div className="gh-container flex flex-col items-start justify-between gap-3 py-5 sm:flex-row sm:items-center">
         <div className="flex flex-wrap items-center gap-2.5">
-          <img src="/logo.svg" alt="" className="size-4 rounded-[4px]" width="16" height="16" />
+          <LogoMark className="size-4 shrink-0 text-fg" />
           <span className="font-semibold text-fg">RepoWatch</span>
           <span>·</span>
           <span>Public repositories only · Read-only GitHub OAuth</span>

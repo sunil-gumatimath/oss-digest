@@ -1,3 +1,14 @@
+export function LogoMark({ className = 'size-6' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 64 64" fill="currentColor" className={className} aria-hidden="true">
+      <rect x="10" y="12" width="44" height="10" />
+      <rect x="10" y="27" width="30" height="10" />
+      <rect x="10" y="42" width="18" height="10" />
+      <rect x="44" y="27" width="10" height="10" fillOpacity="0.28" />
+    </svg>
+  )
+}
+
 export function GitHubIcon({ className = 'size-4' }: { className?: string }) {
   return (
     <svg viewBox="0 0 16 16" fill="currentColor" className={className} aria-hidden="true">
