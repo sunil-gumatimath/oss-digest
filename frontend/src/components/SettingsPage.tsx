@@ -158,7 +158,7 @@ export function SettingsPage({
       }
       copyTimerRef.current = window.setTimeout(() => setCopiedCommand(false), 2000)
     } catch {
-      // ignore clipboard error
+      setError('Could not copy command to clipboard. Please copy it manually.')
     }
   }
 

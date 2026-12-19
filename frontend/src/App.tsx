@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, clearToken, getToken, onUnauthorized, setToken, User } from './api'
 import { LandingPage } from './components/LandingPage'
 import { ErrorBanner, Route, useTheme } from './components/Layout'
@@ -29,12 +29,11 @@ function getCurrentRoute(): Route {
   return '/'
 }
 
-function consumeInitialAuthError(): string | null {
+function readInitialAuthError(): string | null {
   const params = new URLSearchParams(window.location.search)
-  const err = params.get('auth_error')
-  if (!err) return null
-  window.history.replaceState({}, '', window.location.pathname)
-  return 'GitHub sign-in failed or was cancelled. Please try again.'
+  return params.get('auth_error')
+    ? 'GitHub sign-in failed or was cancelled. Please try again.'
+    : null
 }
 
 export default function App() {
@@ -42,9 +41,17 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null)
   const [repoCount, setRepoCount] = useState<number | undefined>(undefined)
   const [authChecked, setAuthChecked] = useState(false)
-  const [authError, setAuthError] = useState<string | null>(consumeInitialAuthError)
+  const [authError, setAuthError] = useState<string | null>(readInitialAuthError)
   const [meError, setMeError] = useState<string | null>(null)
+  const meInFlightRef = useRef<Promise<void> | null>(null)
   const { theme, toggle: toggleTheme } = useTheme()
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.has('auth_error')) {
+      window.history.replaceState({}, '', window.location.pathname)
+    }
+  }, [])
 
   useEffect(() => {
     const onPopState = () => setRoute(getCurrentRoute())
@@ -73,9 +80,12 @@ export default function App() {
       setAuthChecked(true)
       return Promise.resolve()
     }
+    if (meInFlightRef.current) {
+      return meInFlightRef.current
+    }
 
     setMeError(null)
-    return api
+    const promise = api
       .me()
       .then((u) => {
         setUser(u)
@@ -102,7 +112,12 @@ export default function App() {
           setMeError(err instanceof Error ? err.message : 'Unable to reach RepoWatch API.')
         }
       })
-      .finally(() => setAuthChecked(true))
+      .finally(() => {
+        meInFlightRef.current = null
+        setAuthChecked(true)
+      })
+    meInFlightRef.current = promise
+    return promise
   }, [])
 
   useEffect(() => {

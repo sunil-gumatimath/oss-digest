@@ -309,8 +309,12 @@ export function ReposPage({
       setSubscriptions(updatedSubs)
       onRepoCountChange?.(updatedSubs.length)
       if (expandedEventsId !== null) {
-        const events = await api.listRepoEvents(expandedEventsId)
-        setEventsBySubId((prev) => ({ ...prev, [expandedEventsId]: events }))
+        const targetSubId = expandedEventsId
+        const requestId = ++eventsRequestRef.current
+        const events = await api.listRepoEvents(targetSubId)
+        if (eventsRequestRef.current === requestId) {
+          setEventsBySubId((prev) => ({ ...prev, [targetSubId]: events }))
+        }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sync failed')

@@ -1,4 +1,4 @@
-import { Fragment, ReactNode, useEffect, useState } from 'react'
+import { Fragment, ReactNode, useEffect, useRef, useState } from 'react'
 import { api, DigestEntry, Subscription, User } from '../api'
 import { ExternalLinkIcon, InboxIcon, RepoIcon, SearchIcon, SyncIcon } from './Icons'
 import {
@@ -304,19 +304,33 @@ export function DigestsPage({
   const [generating, setGenerating] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const digestRequestRef = useRef(0)
 
   useEffect(() => {
     setGeneratePeriod(user.digestFrequency === 'DAILY' ? 'DAILY' : 'WEEKLY')
   }, [user.digestFrequency])
 
   const loadDigests = (repoFilter: string) => {
+    const requestId = ++digestRequestRef.current
     setError(null)
     setLoading(true)
     return api
       .listDigests(repoFilter || undefined)
-      .then(setDigests)
-      .catch((err: Error) => setError(err.message))
-      .finally(() => setLoading(false))
+      .then((items) => {
+        if (digestRequestRef.current === requestId) {
+          setDigests(items)
+        }
+      })
+      .catch((err: Error) => {
+        if (digestRequestRef.current === requestId) {
+          setError(err.message)
+        }
+      })
+      .finally(() => {
+        if (digestRequestRef.current === requestId) {
+          setLoading(false)
+        }
+      })
   }
 
   useEffect(() => {
@@ -342,9 +356,13 @@ export function DigestsPage({
     setNotice(null)
     setGenerating(true)
     try {
-      const generated = await api.generateDigests(generatePeriod, selectedRepo || undefined)
-      const persisted = await api.listDigests(selectedRepo || undefined)
-      setDigests(persisted)
+      const targetRepo = selectedRepo
+      const generated = await api.generateDigests(generatePeriod, targetRepo || undefined)
+      const requestId = ++digestRequestRef.current
+      const persisted = await api.listDigests(targetRepo || undefined)
+      if (digestRequestRef.current === requestId) {
+        setDigests(persisted)
+      }
 
       if (generated.length === 0) {
         setNotice(
