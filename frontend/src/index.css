@@ -11,7 +11,6 @@
     /* GitHub Primer Light */
     --bg-canvas: #ffffff;
     --bg-subtle: #f6f8fa;
-    --bg-inset: #eff2f5;
     --bg-header: #f6f8fa;
     --bg-hover: #f3f4f6;
 
@@ -58,7 +57,6 @@
     /* GitHub Primer Dark Default */
     --bg-canvas: #0d1117;
     --bg-subtle: #161b22;
-    --bg-inset: #010409;
     --bg-header: #010409;
     --bg-hover: #1f242c;
 
@@ -137,7 +135,6 @@
 @theme inline {
   --color-canvas: var(--bg-canvas);
   --color-subtle: var(--bg-subtle);
-  --color-inset: var(--bg-inset);
   --color-header: var(--bg-header);
   --color-hover: var(--bg-hover);
 
@@ -149,22 +146,14 @@
   --color-fg-subtle: var(--fg-subtle);
 
   --color-accent: var(--accent-fg);
-  --color-accent-emphasis: var(--accent-emphasis);
   --color-accent-subtle: var(--accent-subtle);
 
   --color-success: var(--success-fg);
-  --color-success-emphasis: var(--success-emphasis);
-  --color-success-subtle: var(--success-subtle);
-
-  --color-done: var(--done-fg);
-  --color-done-subtle: var(--done-subtle);
 
   --color-danger: var(--danger-fg);
-  --color-danger-emphasis: var(--danger-emphasis);
   --color-danger-subtle: var(--danger-subtle);
 
   --color-attention: var(--attention-fg);
-  --color-attention-subtle: var(--attention-subtle);
 
   --color-tab-indicator: var(--tab-indicator);
 
