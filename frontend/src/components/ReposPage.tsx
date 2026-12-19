@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useRef, useState } from 'react'
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { api, RepoEventItem, StarredRepo, Subscription, User } from '../api'
 import {
   CheckIcon,
@@ -55,7 +55,9 @@ export function ReposPage({
 }) {
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [repoInput, setRepoInput] = useState('')
+  const [slugError, setSlugError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [busySubIds, setBusySubIds] = useState<Record<number, boolean>>({})
   const [error, setError] = useState<string | null>(null)
@@ -84,25 +86,65 @@ export function ReposPage({
   const [syncing, setSyncing] = useState(false)
 
   const starsTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const starsModalRef = useRef<HTMLDivElement | null>(null)
   const starFilterInputRef = useRef<HTMLInputElement | null>(null)
   const prevShowStarsRef = useRef(false)
 
-  useEffect(() => {
-    api
+  const loadSubscriptions = useCallback(() => {
+    setError(null)
+    setLoadFailed(false)
+    setLoading(true)
+    return api
       .listSubscriptions()
       .then((subs) => {
         setSubscriptions(subs)
         onRepoCountChange?.(subs.length)
       })
-      .catch((err: Error) => setError(err.message))
+      .catch((err: Error) => {
+        setLoadFailed(true)
+        setError(err.message)
+      })
       .finally(() => setLoading(false))
   }, [onRepoCountChange])
+
+  useEffect(() => {
+    loadSubscriptions()
+  }, [loadSubscriptions])
+
+  useEffect(() => {
+    if (confirmUnfollowId === null) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setConfirmUnfollowId(null)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [confirmUnfollowId])
 
   useEffect(() => {
     if (showStars) {
       starFilterInputRef.current?.focus()
       const onKeyDown = (e: KeyboardEvent) => {
-        if (e.key === 'Escape') setShowStars(false)
+        if (e.key === 'Escape') {
+          setShowStars(false)
+          return
+        }
+        if (e.key === 'Tab' && starsModalRef.current) {
+          const focusables = Array.from(
+            starsModalRef.current.querySelectorAll<HTMLElement>(
+              'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])',
+            ),
+          )
+          if (focusables.length === 0) return
+          const first = focusables[0]
+          const last = focusables[focusables.length - 1]
+          if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault()
+            last.focus()
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault()
+            first.focus()
+          }
+        }
       }
       window.addEventListener('keydown', onKeyDown)
       prevShowStarsRef.current = true
@@ -165,12 +207,18 @@ export function ReposPage({
   const handleAddRepo = async (e: FormEvent) => {
     e.preventDefault()
     const normalized = normalizeRepoInput(repoInput)
-    if (!normalized) return
-    if (!REPO_SLUG_REGEX.test(normalized)) {
-      setNotice(null)
-      setError('Enter a valid public repository as owner/name (or paste a GitHub repository URL).')
+    if (!normalized) {
+      setSlugError('Enter a repository in owner/name format.')
       return
     }
+    if (!REPO_SLUG_REGEX.test(normalized)) {
+      const msg = 'Enter a valid public repository as owner/name (or paste a GitHub repository URL).'
+      setNotice(null)
+      setSlugError(msg)
+      setError(msg)
+      return
+    }
+    setSlugError(null)
     if (await followRepo(normalized, false)) setRepoInput('')
   }
 
@@ -185,8 +233,18 @@ export function ReposPage({
       const updated = await api.updateSubscription(sub.id, { [field]: !sub[field] })
       setSubscriptions((prev) => prev.map((s) => (s.id === sub.id ? updated : s)))
       if (expandedEventsId === sub.id && field !== 'isPaused') {
-        const events = await api.listRepoEvents(sub.id)
-        setEventsBySubId((prev) => ({ ...prev, [sub.id]: events }))
+        const requestId = ++eventsRequestRef.current
+        setLoadingEventsId(sub.id)
+        try {
+          const events = await api.listRepoEvents(sub.id)
+          if (eventsRequestRef.current === requestId) {
+            setEventsBySubId((prev) => ({ ...prev, [sub.id]: events }))
+          }
+        } finally {
+          if (eventsRequestRef.current === requestId) {
+            setLoadingEventsId(null)
+          }
+        }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update subscription')
@@ -300,8 +358,10 @@ export function ReposPage({
     setSyncing(true)
     try {
       const res = await api.triggerSync()
+      const repoLabel = res.reposProcessed === 1 ? 'repository' : 'repositories'
+      const eventLabel = res.newEventsCount === 1 ? 'event' : 'events'
       setNotice(
-        `Synced ${res.reposProcessed} repository(s): ${res.newEventsCount} new event(s)${
+        `Synced ${res.reposProcessed} ${repoLabel}: ${res.newEventsCount} new ${eventLabel}${
           res.rateLimited ? ' (GitHub rate-limit backoff active)' : ''
         }.`,
       )
@@ -395,14 +455,26 @@ export function ReposPage({
     >
       <div className="space-y-4">
         {notice && <NoticeBanner message={notice} onDismiss={() => setNotice(null)} />}
-        {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
+        {error && (
+          <div className="space-y-2">
+            <ErrorBanner message={error} onDismiss={() => setError(null)} />
+            {loadFailed && subscriptions.length === 0 && !loading && (
+              <div>
+                <button type="button" onClick={loadSubscriptions} className="gh-btn gh-btn-sm">
+                  Retry loading repositories
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Quick-Follow Command Bar */}
         <form
           onSubmit={handleAddRepo}
-          className="gh-box flex flex-col gap-3 p-4 sm:flex-row sm:items-center"
+          noValidate
+          className="gh-box flex flex-col gap-3 p-4 sm:flex-row sm:items-start"
         >
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 space-y-1">
             <label htmlFor="repository-slug" className="sr-only">
               Follow public GitHub repository (owner/name)
             </label>
@@ -415,18 +487,26 @@ export function ReposPage({
                 autoComplete="off"
                 spellCheck={false}
                 required
+                aria-invalid={slugError ? true : undefined}
+                aria-describedby={slugError ? 'repository-slug-error' : undefined}
                 value={repoInput}
                 onChange={(e) => {
                   setRepoInput(e.target.value)
+                  if (slugError) setSlugError(null)
                   if (error) setError(null)
                 }}
                 placeholder="owner/repo or GitHub URL — e.g. vercel/next.js"
-                className="gh-input gh-mono !h-9 !pl-9"
+                className={`gh-input gh-mono h-9 pl-9 ${slugError ? 'gh-input-error' : ''}`}
               />
             </div>
+            {slugError && (
+              <p id="repository-slug-error" role="alert" className="text-[12px] text-danger">
+                {slugError}
+              </p>
+            )}
           </div>
 
-          <button type="submit" disabled={submitting} className="gh-btn-primary gh-btn-lg sm:!h-9">
+          <button type="submit" disabled={submitting} className="gh-btn-primary gh-btn-lg sm:h-9">
             {submitting ? 'Adding…' : 'Follow repository'}
           </button>
         </form>
@@ -475,7 +555,7 @@ export function ReposPage({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Find a repository..."
                   aria-label="Filter followed repositories"
-                  className="gh-input !pl-8 !text-[13px]"
+                  className="gh-input pl-8 text-[13px]"
                 />
               </div>
               <span className="gh-tabular shrink-0 text-[12px] text-fg-muted">
@@ -553,7 +633,10 @@ export function ReposPage({
                             {sub.isPaused ? 'Paused' : 'Active'}
                           </span>
                           {sub.topicFilter && (
-                            <span className="gh-label gh-label-accent">
+                            <span
+                              className="gh-label gh-label-accent max-w-56 truncate"
+                              title={sub.topicFilter}
+                            >
                               topic: {sub.topicFilter}
                             </span>
                           )}
@@ -643,7 +726,7 @@ export function ReposPage({
                               type="button"
                               disabled={isBusy}
                               onClick={() => handleDelete(sub.id)}
-                              className="gh-btn-danger gh-btn-sm !h-6 !px-2"
+                              className="gh-btn-danger gh-btn-sm h-7 px-2"
                             >
                               {isBusy ? 'Removing…' : 'Confirm'}
                             </button>
@@ -651,7 +734,7 @@ export function ReposPage({
                               type="button"
                               disabled={isBusy}
                               onClick={() => setConfirmUnfollowId(null)}
-                              className="gh-btn gh-btn-sm !h-6 !px-2"
+                              className="gh-btn gh-btn-sm h-7 px-2"
                             >
                               Cancel
                             </button>
@@ -714,7 +797,7 @@ export function ReposPage({
                                 (topicDrafts[sub.id] ?? sub.topicFilter ?? '') ===
                                   (sub.topicFilter ?? '')
                               }
-                              className="gh-btn-primary gh-btn-sm !h-8 !px-3"
+                              className="gh-btn-primary gh-btn-sm h-8 px-3"
                             >
                               {isBusy ? 'Saving…' : 'Save filter'}
                             </button>
@@ -723,7 +806,7 @@ export function ReposPage({
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => handleSaveTopicFilter(sub, '')}
-                                className="gh-btn gh-btn-sm !h-8"
+                                className="gh-btn gh-btn-sm h-8"
                               >
                                 Clear
                               </button>
@@ -732,7 +815,7 @@ export function ReposPage({
                               type="button"
                               disabled={isBusy}
                               onClick={() => handleCancelTopicFilter(sub.id)}
-                              className="gh-btn gh-btn-sm !h-8"
+                              className="gh-btn gh-btn-sm h-8"
                             >
                               Cancel
                             </button>
@@ -834,7 +917,10 @@ export function ReposPage({
             if (e.target === e.currentTarget) setShowStars(false)
           }}
         >
-          <div className="gh-modal flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden">
+          <div
+            ref={starsModalRef}
+            className="gh-modal flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden"
+          >
             <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-subtle px-5 py-3.5">
               <div className="flex items-center gap-2">
                 <StarIcon className="size-4 text-attention" />
@@ -884,7 +970,7 @@ export function ReposPage({
                     onChange={(e) => setStarQuery(e.target.value)}
                     placeholder="Filter starred repositories by name or description..."
                     aria-label="Filter starred repositories"
-                    className="gh-input !pl-8"
+                    className="gh-input pl-8"
                   />
                 </div>
                 <span className="gh-tabular shrink-0 text-[12px] text-fg-muted">
@@ -897,7 +983,7 @@ export function ReposPage({
                   Loading your GitHub Stars…
                 </div>
               ) : filteredStars.length === 0 ? (
-                <div className="gh-blankslate !py-8 text-[13px] text-fg-muted">
+                <div className="gh-blankslate py-8 text-[13px] text-fg-muted">
                   {starsError
                     ? 'Could not load starred repositories.'
                     : 'No matching public starred repositories found.'}
@@ -928,7 +1014,12 @@ export function ReposPage({
                             </span>
                           </div>
                           {star.description && (
-                            <p className="truncate text-[12px] text-fg-muted">{star.description}</p>
+                            <p
+                              className="truncate text-[12px] text-fg-muted"
+                              title={star.description}
+                            >
+                              {star.description}
+                            </p>
                           )}
                         </div>
 
