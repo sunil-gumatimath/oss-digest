@@ -38,3 +38,9 @@ app:
   ai:
     gemini-api-key: ${GEMINI_API_KEY:}
     gemini-model: ${GEMINI_MODEL:gemini-2.5-flash}
+
+logging:
+  level:
+    com.ossdigest: ${LOG_LEVEL:INFO}
+  pattern:
+    console: "%d{ISO8601} %-5level [%X{requestId:-}%X{jobRunId:-}] %logger{36} - %msg%n"

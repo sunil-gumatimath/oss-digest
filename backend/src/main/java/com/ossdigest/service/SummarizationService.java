@@ -18,6 +18,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.time.*;
 import java.time.temporal.TemporalAdjusters;
@@ -300,8 +301,10 @@ public class SummarizationService {
                         return parts.getFirst().text().trim();
                     }
                 }
+            } catch (RestClientResponseException e) {
+                log.warn("Gemini topic filtering failed for {}: HTTP {}", repoFullName, e.getStatusCode().value());
             } catch (Exception e) {
-                log.warn("Gemini topic filtering failed for {}, trying fallback: {}", repoFullName, e.getMessage());
+                log.warn("Gemini topic filtering failed for {}, trying fallback: {}", repoFullName, e.getClass().getSimpleName());
             }
         }
         if (hasKey(openAiApiKey)) {
@@ -327,8 +330,10 @@ public class SummarizationService {
                         return content.trim();
                     }
                 }
+            } catch (RestClientResponseException e) {
+                log.warn("OpenAI topic filtering failed for {}: HTTP {}", repoFullName, e.getStatusCode().value());
             } catch (Exception e) {
-                log.warn("OpenAI topic filtering failed for {}, falling back to keyword match: {}", repoFullName, e.getMessage());
+                log.warn("OpenAI topic filtering failed for {}, falling back to keyword match: {}", repoFullName, e.getClass().getSimpleName());
             }
         }
         return "";
@@ -363,15 +368,19 @@ public class SummarizationService {
         if (hasKey(geminiApiKey)) {
             try {
                 return callGemini(repoFullName, topEvents, totalCount);
+            } catch (RestClientResponseException e) {
+                log.warn("Gemini summarization failed for {}: HTTP {}", repoFullName, e.getStatusCode().value());
             } catch (Exception e) {
-                log.warn("Gemini summarization failed for {}, using fallback: {}", repoFullName, e.getMessage());
+                log.warn("Gemini summarization failed for {}, using fallback: {}", repoFullName, e.getClass().getSimpleName());
             }
         }
         if (hasKey(openAiApiKey)) {
             try {
                 return callOpenAi(repoFullName, topEvents, totalCount);
+            } catch (RestClientResponseException e) {
+                log.warn("OpenAI summarization failed for {}: HTTP {}", repoFullName, e.getStatusCode().value());
             } catch (Exception e) {
-                log.warn("OpenAI summarization failed for {}, using fallback: {}", repoFullName, e.getMessage());
+                log.warn("OpenAI summarization failed for {}, using fallback: {}", repoFullName, e.getClass().getSimpleName());
             }
         }
         return buildDeterministicSummary(repoFullName, topEvents, totalCount);
@@ -517,6 +526,7 @@ public class SummarizationService {
         try {
             return objectMapper.writeValueAsString(highlights);
         } catch (JacksonException e) {
+            log.warn("Failed to serialize summary highlights: {}", e.getClass().getSimpleName());
             return "[]";
         }
     }

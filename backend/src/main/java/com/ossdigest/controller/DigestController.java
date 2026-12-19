@@ -11,6 +11,8 @@ import com.ossdigest.repository.UserRepository;
 import com.ossdigest.service.DigestDeliveryService;
 import com.ossdigest.service.RequestRateLimiter;
 import com.ossdigest.service.SummarizationService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +29,8 @@ import java.util.*;
 @RestController
 @RequestMapping("/api/digests")
 public class DigestController {
+
+    private static final Logger log = LoggerFactory.getLogger(DigestController.class);
 
     private final SubscriptionRepository subscriptionRepository;
     private final SubscriptionSummaryRepository subscriptionSummaryRepository;
@@ -247,7 +251,8 @@ public class DigestController {
         }
         try {
             return objectMapper.readValue(json, new TypeReference<>() {});
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            log.warn("Failed to parse highlights JSON: {}", e.getClass().getSimpleName());
             return List.of();
         }
     }
@@ -256,6 +261,7 @@ public class DigestController {
         try {
             return objectMapper.writeValueAsString(highlights);
         } catch (JacksonException e) {
+            log.warn("Failed to serialize highlights JSON: {}", e.getClass().getSimpleName());
             return "[]";
         }
     }

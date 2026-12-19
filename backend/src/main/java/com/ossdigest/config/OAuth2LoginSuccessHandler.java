@@ -22,6 +22,7 @@ import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.io.IOException;
@@ -134,8 +135,11 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
                             .map(GitHubEmail::email)
                             .findFirst()
                             .orElse(null));
+        } catch (RestClientResponseException e) {
+            log.debug("Unable to fetch private primary email from GitHub: HTTP {}", e.getStatusCode().value());
+            return null;
         } catch (Exception e) {
-            log.debug("Unable to fetch private primary email from GitHub: {}", e.getMessage());
+            log.debug("Unable to fetch private primary email from GitHub: {}", e.getClass().getSimpleName());
             return null;
         }
     }

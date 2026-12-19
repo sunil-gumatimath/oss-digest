@@ -140,13 +140,13 @@ public class GitHubSyncClient {
                     return new FetchResult<>(true, false, false, newEtag,
                             items, remaining, limit, resetEpoch, null);
                 } catch (IOException | JacksonException e) {
-                    log.warn("Failed to parse GitHub response for {}: {}", logTarget, e.getMessage());
+                    log.warn("Failed to parse GitHub response for {}: {}", logTarget, e.getClass().getSimpleName());
                     return new FetchResult<>(false, false, false, eTag,
                             List.of(), remaining, limit, resetEpoch, null);
                 }
             });
         } catch (Exception e) {
-            log.warn("GitHub request failed for {}: {}", logTarget, e.getMessage());
+            log.warn("GitHub request failed for {}: {}", logTarget, e.getClass().getSimpleName());
             return new FetchResult<>(false, false, false, eTag, List.of(), null, null, null, null);
         }
     }

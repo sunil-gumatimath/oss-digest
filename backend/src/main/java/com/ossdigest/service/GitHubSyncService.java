@@ -298,6 +298,7 @@ public class GitHubSyncService {
         try {
             return objectMapper.writeValueAsString(labels == null ? List.of() : labels);
         } catch (JacksonException e) {
+            log.warn("Failed to serialize repository event labels: {}", e.getClass().getSimpleName());
             return "[]";
         }
     }

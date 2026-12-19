@@ -156,6 +156,8 @@ Copy `.env.example` as a starting point.
 | `RESEND_API_KEY` | empty | Enables Resend email delivery |
 | `RESEND_FROM_EMAIL` | `onboarding@resend.dev` | Resend sender address |
 | `TELEGRAM_BOT_TOKEN` | empty | Enables Telegram linking and delivery |
+| `LOG_LEVEL` | `INFO` | Log level for `com.ossdigest` |
+| `LOGGING_STRUCTURED_FORMAT_CONSOLE` | unset | Set to `ecs` (or `logstash`/`gelf`) for structured JSON console logs |
 
 Scheduling overrides also exist for the backend properties:
 

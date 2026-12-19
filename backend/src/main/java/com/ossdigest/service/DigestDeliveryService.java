@@ -11,6 +11,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.time.DayOfWeek;
 import java.time.Instant;
@@ -57,11 +58,15 @@ public class DigestDeliveryService {
         this.frontendUrl = frontendUrl != null ? frontendUrl.replaceAll("/+$", "") : "";
     }
 
-    public void deliverDueDigests() {
+    public DeliveryRunSummary deliverDueDigests() {
         Instant now = Instant.now();
+        int usersChecked = 0;
+        int emailsSent = 0;
+        int telegramSent = 0;
+        int failures = 0;
         for (User user : userRepository.findAll()) {
             try {
-                ZoneId zone = parseZone(user.getTimezone());
+                ZoneId zone = parseZone(user.getId(), user.getTimezone());
                 ZonedDateTime localNow = now.atZone(zone);
                 if (localNow.getHour() != user.getPreferredHour()) {
                     continue;
@@ -72,12 +77,18 @@ public class DigestDeliveryService {
                 if (periodType == RepoSummary.PeriodType.WEEKLY && localNow.getDayOfWeek() != DayOfWeek.MONDAY) {
                     continue;
                 }
+                usersChecked++;
                 var window = summarizationService.previousCompletedPeriodWindow(periodType, zone);
-                deliverToUser(user, periodType, window, false);
+                var result = deliverToUser(user, periodType, window, false);
+                if (result.emailSent()) emailsSent++;
+                if (result.telegramSent()) telegramSent++;
+                if (result.message().contains("failed")) failures++;
             } catch (Exception e) {
-                log.warn("Digest delivery failed for user {}: {}", user.getUsername(), e.getMessage());
+                failures++;
+                log.warn("Digest delivery failed for userId={}: {}", user.getId(), e.getClass().getSimpleName());
             }
         }
+        return new DeliveryRunSummary(usersChecked, emailsSent, telegramSent, failures);
     }
 
     public DeliveryResult deliverToUser(
@@ -150,12 +161,20 @@ public class DigestDeliveryService {
                 if (!forceTest) {
                     recordDelivery(user, DigestDelivery.Channel.EMAIL, window, DigestDelivery.Status.SENT, null);
                 }
+            } catch (RestClientResponseException e) {
+                emailFailed = true;
+                String err = "Email API HTTP " + e.getStatusCode().value();
+                log.warn("Email delivery failed for userId={}: {}", user.getId(), err);
+                if (!forceTest) {
+                    recordDelivery(user, DigestDelivery.Channel.EMAIL, window, DigestDelivery.Status.FAILED, err);
+                }
             } catch (Exception e) {
                 emailFailed = true;
-                log.warn("Email delivery failed for user {}: {}", user.getUsername(), e.getMessage());
+                String err = e.getClass().getSimpleName();
+                log.warn("Email delivery failed for userId={}: {}", user.getId(), err);
                 if (!forceTest) {
                     recordDelivery(user, DigestDelivery.Channel.EMAIL, window, DigestDelivery.Status.FAILED,
-                            sanitizeError(e.getMessage()));
+                            sanitizeError(err));
                 }
             }
         }
@@ -167,12 +186,20 @@ public class DigestDeliveryService {
                 if (!forceTest) {
                     recordDelivery(user, DigestDelivery.Channel.TELEGRAM, window, DigestDelivery.Status.SENT, null);
                 }
+            } catch (RestClientResponseException e) {
+                telegramFailed = true;
+                String err = "Telegram API HTTP " + e.getStatusCode().value();
+                log.warn("Telegram delivery failed for userId={}: {}", user.getId(), err);
+                if (!forceTest) {
+                    recordDelivery(user, DigestDelivery.Channel.TELEGRAM, window, DigestDelivery.Status.FAILED, err);
+                }
             } catch (Exception e) {
                 telegramFailed = true;
-                log.warn("Telegram delivery failed for user {}: {}", user.getUsername(), e.getMessage());
+                String err = e.getClass().getSimpleName();
+                log.warn("Telegram delivery failed for userId={}: {}", user.getId(), err);
                 if (!forceTest) {
                     recordDelivery(user, DigestDelivery.Channel.TELEGRAM, window, DigestDelivery.Status.FAILED,
-                            sanitizeError(e.getMessage()));
+                            sanitizeError(err));
                 }
             }
         }
@@ -223,14 +250,18 @@ public class DigestDeliveryService {
         return msg.length() > 240 ? msg.substring(0, 240) : msg;
     }
 
-    private ZoneId parseZone(String tz) {
+    private ZoneId parseZone(Long userId, String tz) {
         try {
             return ZoneId.of(tz != null ? tz : "UTC");
         } catch (Exception e) {
+            log.warn("Invalid timezone stored for userId={}, defaulting to UTC", userId);
             return ZoneId.of("UTC");
         }
     }
 
     public record DeliveryResult(boolean emailSent, boolean telegramSent, String message) {
+    }
+
+    public record DeliveryRunSummary(int usersChecked, int emailsSent, int telegramSent, int failures) {
     }
 }
