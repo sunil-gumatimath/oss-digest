@@ -27,7 +27,7 @@
 
 | API / Mechanism | Limit | How We Use It |
 | :--- | :--- | :--- |
-| **GitHub REST API (Authenticated)** | 5,000 req/hr | Fetch releases, issues, and Global Security Advisories (`https://docs.github.com/en/rest/security-advisories/global-advisories`). |
+| **GitHub REST API (Authenticated)** | 5,000 req/hr | Fetch releases, merged PRs, issues, and repository security advisories (`/repos/{owner}/{name}/security-advisories`). |
 | **Conditional Requests (`ETag`)** | `304 Not Modified` = **0 quota cost** | Store `ETag` per repo/endpoint and send `If-None-Match` on every poll. Unchanged repos consume no rate limit. |
 | **Webhooks** | Real-time (owner-only) | **Not used in MVP** for arbitrary public repos (webhooks require repo admin/installation). Reserved for Phase 2 private repos. |
 

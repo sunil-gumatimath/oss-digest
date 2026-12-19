@@ -22,7 +22,7 @@ The `main` branch is protected with:
 
 ## Deployment Security Checklist
 
-Before deploying outside local development (once authentication and container packaging land in the stacked PRs `feat/backend-auth-security` and `chore/docker-and-docs`):
+Before deploying outside local development:
 
 1. Set `JWT_SECRET` to a cryptographically random 256-bit (or longer) secret; startup rejects missing, short, or placeholder secrets.
 2. Never commit `.env` files or API credentials (`GITHUB_CLIENT_SECRET`, `GITHUB_TOKEN`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `RESEND_API_KEY`, `TELEGRAM_BOT_TOKEN`).

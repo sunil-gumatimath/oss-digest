@@ -144,6 +144,7 @@ Copy `.env.example` as a starting point.
 | `SERVER_PORT` | `8080` | Host port mapping in Docker Compose (container listens on `8080`) or backend port when run locally |
 | `FRONTEND_URL` | `http://localhost:5173` | OAuth success redirect and delivery links |
 | `JWT_SECRET` | required | 32+ character JWT signing secret (rejects blank, short, or placeholder values) |
+| `APP_ENCRYPTION_KEY` | derived from `JWT_SECRET` | Optional separate secret used to encrypt stored GitHub OAuth tokens (AES-256-GCM) |
 | `GITHUB_CLIENT_ID` | placeholder | GitHub OAuth app client ID |
 | `GITHUB_CLIENT_SECRET` | placeholder | GitHub OAuth app client secret |
 | `GITHUB_REDIRECT_URI` | derived from the backend request | Explicit OAuth callback URL override (useful behind HTTPS ingress) |
@@ -172,8 +173,8 @@ The application runs without AI or delivery credentials: summaries use the deter
 - Sync checks the unique repository rows, not one repository per user.
 - Releases, merged pull requests, high-signal issues, and security advisories are stored as repository events.
 - Issues qualify only when they have at least 5 comments or 5 reactions.
-- Release, PR, issue, and security requests use stored ETags where available and back off when the remaining GitHub rate limit falls below 100.
-- The delivery job runs hourly. It sends daily digests at the configured local hour and weekly digests on Monday at the configured local hour.
+- Release, PR, issue, and security requests use stored ETags where available and back off when the remaining GitHub rate limit falls below `clamp(limit / 10, 5, 100)` (6 for unauthenticated 60 req/hr quota, 100 for authenticated 5,000 req/hr quota).
+- The delivery job runs hourly. It sends daily digests at the configured local hour for the previous completed local day, and weekly digests on Monday at the configured local hour for the previous completed local week.
 - Email and Telegram sends are recorded per user, channel, and period to avoid duplicate scheduled sends.
 - An empty or non-qualifying period is skipped rather than sent.
 

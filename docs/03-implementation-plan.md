@@ -3,7 +3,7 @@
 ## 1. Phased Implementation Plan (4 Weeks)
 
 ### Phase 1 — Foundation, Auth & Subscriptions (Week 1)
-- Initialize Spring Boot 3.x project (Java 21+, Web, Security, OAuth2 Client, JPA/JDBC, Flyway, PostgreSQL).
+- Initialize Spring Boot 4.x project (Java 21+, Web, Security, OAuth2 Client, JPA/JDBC, Flyway, PostgreSQL).
 - Set up Docker Compose for local PostgreSQL.
 - Implement GitHub OAuth2 login + JWT session issuance.
 - Build CRUD endpoints for `subscriptions`:
