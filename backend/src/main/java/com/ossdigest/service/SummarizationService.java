@@ -27,12 +27,17 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 @Service
 public class SummarizationService {
 
     private static final Logger log = LoggerFactory.getLogger(SummarizationService.class);
     private static final int MAX_HIGHLIGHTS = 5;
+    private static final Pattern UNTRUSTED_TAG_PATTERN =
+            Pattern.compile("(?i)</?\\s*untrusted_github_content[^>]*>");
+    private static final Pattern NO_MATCH_CLEAN_PATTERN =
+            Pattern.compile("[\\s`*_.\"'!]+");
 
     private final RepoSummaryRepository repoSummaryRepository;
     private final RepoEventRepository repoEventRepository;
@@ -218,16 +223,16 @@ public class SummarizationService {
 
         if (hasKey(geminiApiKey) || hasKey(openAiApiKey)) {
             String aiText = summarizeWithTopicAi(sub.getRepository().getFullName(), aiCandidates, topicFilter);
-            if ("NO_MATCH".equalsIgnoreCase(aiText.trim())) {
+            if (isNoMatch(aiText)) {
                 return Optional.empty();
             }
             if (!aiText.isBlank()) {
-                List<RepoEvent> highlightSource = keywordMatched.isEmpty()
-                        ? aiCandidates.stream().limit(MAX_HIGHLIGHTS).toList()
-                        : keywordMatched.stream().limit(MAX_HIGHLIGHTS).toList();
-                List<HighlightItem> highlights = highlightSource.stream()
-                        .map(e -> new HighlightItem(e.getEventType().name(), e.getTitle(), e.getUrl(), e.getPublishedAt()))
-                        .toList();
+                List<HighlightItem> highlights = keywordMatched.isEmpty()
+                        ? List.of()
+                        : keywordMatched.stream()
+                                .limit(MAX_HIGHLIGHTS)
+                                .map(e -> new HighlightItem(e.getEventType().name(), e.getTitle(), e.getUrl(), e.getPublishedAt()))
+                                .toList();
                 return Optional.of(new CustomDigestResult(
                         sub.getId(),
                         sub.getRepository().getFullName(),
@@ -283,7 +288,8 @@ public class SummarizationService {
                         "generationConfig", Map.of("temperature", 0.1)
                 );
                 GeminiResponse response = geminiClient.post()
-                        .uri("/models/{model}:generateContent?key={key}", geminiModel, geminiApiKey)
+                        .uri("/models/{model}:generateContent", geminiModel)
+                        .header("x-goog-api-key", geminiApiKey)
                         .contentType(MediaType.APPLICATION_JSON)
                         .body(body)
                         .retrieve()
@@ -386,7 +392,8 @@ public class SummarizationService {
         );
 
         GeminiResponse response = geminiClient.post()
-                .uri("/models/{model}:generateContent?key={key}", geminiModel, geminiApiKey)
+                .uri("/models/{model}:generateContent", geminiModel)
+                .header("x-goog-api-key", geminiApiKey)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(body)
                 .retrieve()
@@ -443,10 +450,15 @@ public class SummarizationService {
         };
     }
 
+    private boolean isNoMatch(String aiText) {
+        if (aiText == null || aiText.isBlank()) return false;
+        String cleaned = NO_MATCH_CLEAN_PATTERN.matcher(aiText.trim()).replaceAll("");
+        return "NO_MATCH".equalsIgnoreCase(cleaned);
+    }
+
     private String sanitizeUntrusted(String text) {
         if (text == null) return "";
-        return text.replace("<untrusted_github_content>", "")
-                .replace("</untrusted_github_content>", "");
+        return UNTRUSTED_TAG_PATTERN.matcher(text).replaceAll("");
     }
 
     private String callOpenAi(String repoFullName, List<RepoEvent> topEvents, int totalCount) {
@@ -482,9 +494,19 @@ public class SummarizationService {
     private String buildDeterministicSummary(String repoFullName, List<RepoEvent> topEvents, int totalCount) {
         StringBuilder sb = new StringBuilder();
         for (RepoEvent e : topEvents) {
-            String safeTitle = e.getTitle() == null ? "" : e.getTitle().replace("[", "\\[").replace("]", "\\]");
+            String safeTitle = e.getTitle() == null ? "" : e.getTitle()
+                    .replace("\\", "\\\\")
+                    .replace("[", "\\[")
+                    .replace("]", "\\]")
+                    .replace("*", "\\*")
+                    .replace("_", "\\_");
+            String safeUrl = e.getUrl() == null ? "" : e.getUrl()
+                    .trim()
+                    .replace("(", "%28")
+                    .replace(")", "%29")
+                    .replaceAll("\\s+", "");
             sb.append("- **[").append(e.getEventType()).append("]** ")
-                    .append("[").append(safeTitle).append("](").append(e.getUrl()).append(")\n");
+                    .append("[").append(safeTitle).append("](").append(safeUrl).append(")\n");
         }
         sb.append("\nView all ").append(totalCount)
                 .append(" changes on GitHub: https://github.com/").append(repoFullName);
