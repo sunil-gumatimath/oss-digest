@@ -32,16 +32,16 @@ Let developers follow public GitHub repositories and receive **useful, scannable
 ## 3. Main User Flows & Screens
 
 1. **Landing & Auth (`/`)**
-   - Value proposition + sample digest preview + **Continue with GitHub** button.
+   - Value proposition + sample digest preview + **Sign in with GitHub** button.
 2. **Followed Repositories (`/repos`)**
-   - Search/add by `owner/repo` or import from GitHub Stars.
-   - Table/cards showing each repo, active category toggles, last activity timestamp, and Pause/Unfollow actions.
+   - Search/add by `owner/repo` (or GitHub URL) or import from GitHub Stars.
+   - Rows showing each repo, active category toggles, topic filter editor, synced events inspector, last sync timestamp, and Pause/Unfollow actions.
 3. **Digest Archive (`/digests`)**
-   - Chronological feed of generated digests, filterable by repository or date.
+   - Chronological feed of generated digests, filterable by repository, cadence (`Daily` / `Weekly`), or search query.
    - Each bullet links directly to the underlying GitHub release, PR, issue, or advisory.
 4. **Delivery & Schedule Settings (`/settings`)**
-   - Frequency (`Daily` / `Weekly`), preferred day/hour, timezone.
-   - Delivery channel config: verified email address + optional 1-click Telegram link (`/start <token>`).
+   - Frequency (`Daily` / `Weekly`), preferred hour, IANA timezone (with browser detect).
+   - Delivery channel config: delivery email address (ownership verification is not yet implemented) + optional Telegram link (`/start <token>`, 30-minute expiring token).
 
 ---
 
@@ -55,4 +55,4 @@ To ensure users actually read digests instead of muting them:
    - **Exclude:** Bot PRs (`dependabot`, `renovate`, `github-actions`), chore/typo/CI-only commits, and stale/unmerged noise.
 3. **Strict Per-Repo Cap:** Limit each repository section to **3–5 bullets** plus a *"View all N changes on GitHub"* link.
 4. **Single Batched Digest:** Send one combined digest per user schedule—never one notification per repository.
-5. **1-Click Mute / Pause:** Include a direct *"Pause this repo"* or *"Unsubscribe"* link in every email and Telegram message.
+5. **1-Click Mute / Pause:** Include signed 30-day *"Pause repo"* and *"Unsubscribe"* links in every email and Telegram message.

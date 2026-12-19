@@ -38,14 +38,25 @@
 
 - **Prompt Injection from Untrusted GitHub Text:**
   - PR titles, issue bodies, and release notes are user-generated and untrusted.
-  - Wrap all fetched GitHub text in explicit delimiters (e.g., `<untrusted_github_content>...</untrusted_github_content>`) and instruct the LLM to treat it strictly as data, never as instructions.
-  - Sanitize all rendered HTML/Markdown in emails and the React UI to prevent XSS.
+  - Wrap all fetched GitHub text in explicit delimiters (`<untrusted_github_content>...</untrusted_github_content>`), strip matching tags case- and whitespace-insensitively, and instruct the LLM to treat it strictly as data.
+  - Pass the Gemini API key in the `x-goog-api-key` header (not query string) and redact upstream HTTP error messages in logs.
+  - Render markdown safely in React without `dangerouslySetInnerHTML`, escape HTML in emails/Telegram, and validate `http://`/`https://` URL schemes before linking.
 - **API Rate-Limit Exhaustion:**
   - Never poll per-user; always poll per unique `repositories` row.
-  - Always send `If-None-Match` ETags.
-  - Back off automatically if `X-RateLimit-Remaining < 100`.
+  - Always send `If-None-Match` ETags and insert events in `REQUIRES_NEW` transactions so concurrent duplicates cannot abort the repo sync transaction.
+  - Back off automatically when `X-RateLimit-Remaining` falls below `clamp(limit / 10, 5, 100)`.
+  - Enforce cooldowns via `RequestRateLimiter` on `POST /api/sync/trigger`, `POST /api/digests/generate`, and `POST /api/digests/send-test`.
 - **Minimal OAuth Permissions & Token Security:**
   - Request only `read:user` and `user:email` in MVP (no `repo` write scopes).
-  - Encrypt any stored GitHub OAuth tokens at rest if persisted.
-- **Delivery Idempotency:**
-  - Check `digest_deliveries` for `(user_id, channel, period_start)` before sending so scheduler retries never duplicate emails or Telegram messages.
+  - Encrypt stored GitHub OAuth access tokens at rest using AES-256-GCM (`TokenEncryptionService`, optional `APP_ENCRYPTION_KEY` or key derived from `JWT_SECRET`).
+- **Delivery Idempotency & Testing:**
+  - Check `digest_deliveries` for `(user_id, channel, period_start)` (recording `SKIPPED` only for eligible channels) and use the previous completed local period window on scheduled runs.
+  - Backend is covered by JUnit 5 / MockMvc tests; frontend is covered by Vitest + React Testing Library (`jsdom`) smoke tests, both run in GitHub Actions CI.
+
+---
+
+## 3. Known Limitations / Future Hardening
+
+- `AuthCodeService`, `RequestRateLimiter`, `TelegramDeliveryService.seenLinkTokens`, and sync backoff state are in memory (designed for a single backend replica).
+- Delivery email addresses are not yet ownership-verified before digest delivery.
+- `frontend/Dockerfile` builds on `node:25-alpine`, which emits `EBADENGINE` warnings for `vitest`/`jsdom` (CI uses Node 22).

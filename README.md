@@ -6,26 +6,28 @@ The React SPA handles GitHub OAuth login, subscriptions, digest settings, Telegr
 
 ## Features
 
-- GitHub OAuth2 login with short-lived exchange codes and 7-day JWT API sessions
-- Follow public repositories by `owner/name`
+- GitHub OAuth2 login with short-lived exchange codes, 7-day JWT API sessions, and AES-256-GCM encryption at rest for stored GitHub access tokens
+- Follow public repositories by `owner/name` or GitHub URL
 - Import repositories from the signed-in user's GitHub stars
 - Enable releases, pull requests, issues, and security advisories per repository
 - Pause or unfollow repositories
 - Optional natural-language topic filter per repository
-- Daily or weekly digest windows
-- Gemini or OpenAI summarization with a deterministic fallback
-- Resend email delivery and Telegram delivery
-- 30-day signed pause/unsubscribe links in delivered digests
+- Daily or weekly digest windows (previous completed local day or Mon–Sun week for scheduled sends)
+- Gemini or OpenAI summarization with a deterministic fallback (included in web archive, email, and Telegram)
+- Resend email delivery and Telegram delivery (with 30-minute expiring link tokens and `getUpdates` offset tracking)
+- 30-day signed pause and unsubscribe links in both email and Telegram digests
+- Per-user and global rate limits on sync trigger, digest generation, and test delivery endpoints
 - Scheduled GitHub sync and scheduled digest delivery
-- Flyway-managed PostgreSQL schema
+- Request and job correlation IDs (`X-Request-Id` / SLF4J MDC) with optional structured JSON console logs
+- Flyway-managed PostgreSQL schema (`V1`–`V7`)
 - ShedLock protection for scheduler runs
 
 ## Stack
 
 | Component | Technology |
 | --- | --- |
-| Frontend | React 19, TypeScript 7, Vite 8, Tailwind CSS 4 |
-| Backend | Java 21+, Spring Boot 4.2, Spring Security, Spring Data JPA |
+| Frontend | React 19, TypeScript 7, Vite 8, Tailwind CSS 4, Vitest, Testing Library |
+| Backend | Java 21+, Spring Boot 4.2, Spring Security, Spring Data JPA, JUnit 5 |
 | Database | PostgreSQL 16; H2 for tests |
 | Migrations | Flyway |
 | Scheduling | Spring `@Scheduled`, ShedLock |
@@ -36,18 +38,22 @@ The React SPA handles GitHub OAuth login, subscriptions, digest settings, Telegr
 
 ```text
 frontend/
-  src/                 React routes, pages, components, and API client
+  public/logo.svg      Adaptive Release Log favicon (`prefers-color-scheme`)
+  src/                 React routes, pages, components, API client, and UI tests
   vite.config.ts       Local development proxy to the backend
-  nginx.conf           Production SPA routing and backend proxy
+  vitest.config.ts     Vitest + jsdom test configuration
+  nginx.conf           Production SPA routing, redacted access logs, and backend proxy
 backend/
   src/main/java/com/ossdigest/
-    controller/        REST endpoints
-    service/           Auth, sync, filtering, summarization, and delivery
+    config/            Security, OAuth2, JWT, ShedLock, and request correlation filters
+    controller/        REST endpoints and signed HTML action pages
+    exception/         Global exception handling
+    service/           Auth, encryption, rate limiting, sync, filtering, summarization, and delivery
     model/             JPA entities
     repository/        Spring Data repositories
   src/main/resources/
     application.yml
-    db/migration/      Flyway migrations
+    db/migration/      Flyway migrations (V1–V7)
 docs/                  Requirements, architecture, and implementation notes
 docker-compose.yml     PostgreSQL, backend, and frontend containers
 ```
@@ -174,15 +180,17 @@ The application runs without AI or delivery credentials: summaries use the deter
 - The GitHub sync job starts after 30 seconds and runs every 15 minutes by default.
 - Sync checks the unique repository rows, not one repository per user.
 - Releases, merged pull requests, high-signal issues, and security advisories are stored as repository events.
-- Issues qualify only when they have at least 5 comments or 5 reactions.
+- Issues qualify only when they have at least 5 comments or 5 reactions, and use `createdAt` (falling back to `updatedAt`) as `publishedAt` so older newly-commented issues do not re-enter current digest windows.
 - Release, PR, issue, and security requests use stored ETags where available and back off when the remaining GitHub rate limit falls below `clamp(limit / 10, 5, 100)` (6 for unauthenticated 60 req/hr quota, 100 for authenticated 5,000 req/hr quota).
+- Shared summaries are cached in `repo_summaries` and reused only when all summarized highlights match a subscription's enabled categories and no topic filter is set; customized digests are stored in `subscription_summaries`.
 - The delivery job runs hourly. It sends daily digests at the configured local hour for the previous completed local day, and weekly digests on Monday at the configured local hour for the previous completed local week.
-- Email and Telegram sends are recorded per user, channel, and period to avoid duplicate scheduled sends.
-- An empty or non-qualifying period is skipped rather than sent.
+- Delivered email and Telegram digests include escaped summary text alongside highlights, plus signed 30-day **Pause repo** and **Unsubscribe** links.
+- Email and Telegram sends are recorded per user, channel, and period (only for eligible channels) to avoid duplicate scheduled sends; an empty or non-qualifying period is skipped rather than sent.
+- Note: `AuthCodeService`, `RequestRateLimiter`, `TelegramDeliveryService.seenLinkTokens`, and sync backoff state are currently held in memory (single backend replica).
 
 ## API Overview
 
-API routes except health, OAuth routes, auth-code exchange, and public signed actions require a bearer JWT.
+API routes except health, OAuth routes, auth-code exchange, and public signed actions require a bearer JWT. All API responses include an `X-Request-Id` correlation header.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
@@ -193,12 +201,12 @@ API routes except health, OAuth routes, auth-code exchange, and public signed ac
 | `PATCH/DELETE` | `/api/subscriptions/{id}` | Update/remove a subscription |
 | `GET` | `/api/subscriptions/{id}/events` | Filtered repository events |
 | `GET` | `/api/github/stars` | Signed-in user's GitHub stars |
-| `POST` | `/api/sync/trigger` | Trigger a GitHub sync |
+| `POST` | `/api/sync/trigger` | Trigger a GitHub sync (rate-limited: 1/60s per user, 1/30s global) |
 | `GET` | `/api/digests` | List digests for subscribed repositories |
-| `POST` | `/api/digests/generate` | Generate or reuse digests for the current period |
-| `POST` | `/api/digests/send-test` | Send a forced test digest |
+| `POST` | `/api/digests/generate` | Generate or reuse digests for the current period (rate-limited: 5/60s per user) |
+| `POST` | `/api/digests/send-test` | Send a forced test digest (rate-limited: 3/60s per user) |
 | `GET/PATCH` | `/api/settings` | Read/update digest settings |
-| `POST` | `/api/settings/telegram/link` | Generate Telegram linking data |
+| `POST` | `/api/settings/telegram/link` | Generate a 30-minute Telegram link token and deep link |
 | `POST` | `/api/settings/telegram/verify` | Verify a Telegram link |
 | `DELETE` | `/api/settings/telegram` | Unlink Telegram |
 | `GET/POST` | `/api/actions/pause` | Public signed pause action |
@@ -231,4 +239,4 @@ cd frontend
 npm test
 ```
 
-CI runs all backend Maven tests and the frontend type-check/build.
+CI runs all backend Maven tests, the frontend Vitest suite, and the frontend type-check/build.

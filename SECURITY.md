@@ -24,7 +24,9 @@ The `main` branch is protected with:
 
 Before deploying outside local development:
 
-1. Set `JWT_SECRET` to a cryptographically random 256-bit (or longer) secret; startup rejects missing, short, or placeholder secrets.
+1. Set `JWT_SECRET` to a cryptographically random 256-bit (or longer) secret; startup rejects missing, short, or placeholder secrets. Optionally set a separate `APP_ENCRYPTION_KEY` for AES-256-GCM encryption of stored GitHub OAuth tokens.
 2. Never commit `.env` files or API credentials (`GITHUB_CLIENT_SECRET`, `GITHUB_TOKEN`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `RESEND_API_KEY`, `TELEGRAM_BOT_TOKEN`).
 3. Serve the application behind HTTPS and set `FRONTEND_URL` to the production origin.
 4. Use strong database credentials for PostgreSQL and restrict database network exposure.
+5. Configure structured logging (`LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs`) and log retention (`docker-compose.yml` configures `json-file` rotation at `10m` × `5`).
+6. Note that delivery email addresses are not ownership-verified yet; monitor rate-limited `POST /api/digests/send-test` usage in public deployments.
