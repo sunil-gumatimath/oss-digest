@@ -37,6 +37,7 @@ export function SettingsPage({
   const [notice, setNotice] = useState<string | null>(null)
   const [attention, setAttention] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [emailError, setEmailError] = useState<string | null>(null)
   const [hourError, setHourError] = useState<string | null>(null)
   const [timezoneError, setTimezoneError] = useState<string | null>(null)
   const copyTimerRef = useRef<number | null>(null)
@@ -82,8 +83,16 @@ export function SettingsPage({
     setError(null)
     setNotice(null)
     setAttention(null)
+    setEmailError(null)
     setHourError(null)
     setTimezoneError(null)
+    const trimmedEmail = email.trim()
+    if (trimmedEmail && (trimmedEmail.length > 255 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(trimmedEmail))) {
+      const msg = 'Enter a valid email address, or leave blank to disable email delivery.'
+      setEmailError(msg)
+      setError(msg)
+      return
+    }
     const preferredHour = Number(hour)
     if (!hour.trim() || !Number.isInteger(preferredHour) || preferredHour < 0 || preferredHour > 23) {
       const msg = 'Enter a preferred hour from 0 to 23.'
@@ -257,7 +266,7 @@ export function SettingsPage({
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Left Primary Settings Forms */}
           <div className="lg:col-span-8 space-y-6">
-            <form onSubmit={handleSave} aria-busy={saving} className="gh-box overflow-hidden">
+            <form onSubmit={handleSave} noValidate aria-busy={saving} className="gh-box overflow-hidden">
               <div className="gh-box-header flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-[14px] font-semibold text-fg">
                   <MailIcon className="size-4 text-fg-muted" />
@@ -277,12 +286,22 @@ export function SettingsPage({
                     type="email"
                     autoComplete="email"
                     spellCheck={false}
+                    aria-invalid={emailError ? true : undefined}
+                    aria-describedby={emailError ? 'delivery-email-error' : undefined}
                     disabled={loadingSettings || !settings}
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value)
+                      if (emailError) setEmailError(null)
+                    }}
                     placeholder="you@example.com"
-                    className="gh-input max-w-md"
+                    className={`gh-input max-w-md ${emailError ? 'gh-input-error' : ''}`}
                   />
+                  {emailError && (
+                    <p id="delivery-email-error" role="alert" className="text-[12px] text-danger">
+                      {emailError}
+                    </p>
+                  )}
                   <p className="text-[12px] text-fg-muted">
                     Leave blank to disable email delivery and use Telegram or the web archive only.
                   </p>
@@ -321,6 +340,7 @@ export function SettingsPage({
                       max={23}
                       required
                       aria-invalid={hourError ? true : undefined}
+                      aria-describedby={hourError ? 'preferred-hour-error' : undefined}
                       disabled={loadingSettings || !settings}
                       value={hour}
                       onChange={(e) => {
@@ -330,7 +350,7 @@ export function SettingsPage({
                       className={`gh-input gh-mono ${hourError ? 'gh-input-error' : ''}`}
                     />
                     {hourError && (
-                      <p role="alert" className="text-[12px] text-danger">
+                      <p id="preferred-hour-error" role="alert" className="text-[12px] text-danger">
                         {hourError}
                       </p>
                     )}
@@ -361,6 +381,7 @@ export function SettingsPage({
                       spellCheck={false}
                       list="common-timezones"
                       aria-invalid={timezoneError ? true : undefined}
+                      aria-describedby={timezoneError ? 'digest-timezone-error' : undefined}
                       disabled={loadingSettings || !settings}
                       required
                       value={timezone}
@@ -372,7 +393,7 @@ export function SettingsPage({
                       className={`gh-input gh-mono ${timezoneError ? 'gh-input-error' : ''}`}
                     />
                     {timezoneError && (
-                      <p role="alert" className="text-[12px] text-danger">
+                      <p id="digest-timezone-error" role="alert" className="text-[12px] text-danger">
                         {timezoneError}
                       </p>
                     )}
@@ -392,7 +413,7 @@ export function SettingsPage({
                   <button
                     type="button"
                     onClick={handleSendTest}
-                    disabled={sendingTest || loadingSettings || !settings}
+                    disabled={sendingTest || saving || loadingSettings || !settings}
                     className="gh-btn"
                   >
                     {sendingTest ? 'Sending test…' : 'Send test digest'}
@@ -405,7 +426,7 @@ export function SettingsPage({
                 </div>
                 <button
                   type="submit"
-                  disabled={saving || loadingSettings || !settings}
+                  disabled={!hasUnsavedChanges || saving || sendingTest || loadingSettings || !settings}
                   className="gh-btn-primary"
                 >
                   {saving ? 'Saving…' : 'Save preferences'}
@@ -420,13 +441,19 @@ export function SettingsPage({
                   <TelegramIcon className="size-4 text-accent" />
                   <span>Telegram Bot Delivery</span>
                 </div>
-                <span
-                  className={`gh-label ${
-                    settings?.telegramLinked ? 'gh-label-success' : 'gh-label-neutral'
-                  }`}
-                >
-                  {settings?.telegramLinked ? 'Connected' : 'Not linked'}
-                </span>
+                {loadingSettings ? (
+                  <span className="gh-label gh-label-neutral">Loading…</span>
+                ) : !settings ? (
+                  <span className="gh-label gh-label-neutral">Unavailable</span>
+                ) : (
+                  <span
+                    className={`gh-label ${
+                      settings.telegramLinked ? 'gh-label-success' : 'gh-label-neutral'
+                    }`}
+                  >
+                    {settings.telegramLinked ? 'Connected' : 'Not linked'}
+                  </span>
+                )}
               </div>
 
               <div className="space-y-4 p-5">
@@ -474,7 +501,7 @@ export function SettingsPage({
                     <button
                       type="button"
                       onClick={handleCreateTelegramLink}
-                      disabled={linkingTelegram || loadingSettings || !settings}
+                      disabled={linkingTelegram || verifyingTelegram || loadingSettings || !settings}
                       className="gh-btn-primary shrink-0 self-start"
                     >
                       <TelegramIcon className="size-3.5" />
@@ -579,7 +606,7 @@ export function SettingsPage({
                         settings.email ? 'gh-label-success' : 'gh-label-neutral'
                       }`}
                     >
-                      {settings.email ? 'Configured' : 'Disabled'}
+                      {settings.email ? 'Address set' : 'Disabled'}
                     </span>
                   )}
                 </div>
@@ -618,8 +645,12 @@ export function SettingsPage({
             <div className="gh-box bg-subtle/50 p-4 text-[12px] leading-relaxed text-fg-muted space-y-1.5">
               <div className="font-semibold text-fg">Delivery behavior</div>
               <p>
-                Digests run during your configured hour in your IANA timezone. Periods with zero
-                qualifying repository activity are skipped automatically to prevent empty emails.
+                Digests run during your configured hour in your IANA timezone and cover the
+                previous completed day (or Mon–Sun week). Empty periods are skipped automatically.
+              </p>
+              <p>
+                Actual email or Telegram delivery requires the server&apos;s Resend or Telegram
+                credentials to be configured.
               </p>
             </div>
           </aside>

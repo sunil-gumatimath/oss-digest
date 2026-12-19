@@ -4,6 +4,7 @@ import com.ossdigest.model.Subscription;
 import com.ossdigest.repository.SubscriptionRepository;
 import com.ossdigest.service.JwtService;
 import io.jsonwebtoken.JwtException;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,10 +22,16 @@ public class PublicActionController {
 
     private final JwtService jwtService;
     private final SubscriptionRepository subscriptionRepository;
+    private final String frontendUrl;
 
-    public PublicActionController(JwtService jwtService, SubscriptionRepository subscriptionRepository) {
+    public PublicActionController(
+            JwtService jwtService,
+            SubscriptionRepository subscriptionRepository,
+            @Value("${app.frontend-url:http://localhost:5173}") String frontendUrl
+    ) {
         this.jwtService = jwtService;
         this.subscriptionRepository = subscriptionRepository;
+        this.frontendUrl = frontendUrl != null ? frontendUrl.replaceAll("/+$", "") : "";
     }
 
     @GetMapping(value = "/pause", produces = MediaType.TEXT_HTML_VALUE)
@@ -76,7 +83,7 @@ public class PublicActionController {
         String repo = HtmlUtils.htmlEscape(sub.getRepository().getFullName());
         return ResponseEntity.ok(renderHtml(
                 "Confirm Unsubscribe",
-                "Remove <strong>" + repo + "</strong> from your RepoWatch?",
+                "Remove <strong>" + repo + "</strong> from RepoWatch?",
                 "/api/actions/unsubscribe",
                 token,
                 "Unsubscribe"
@@ -96,7 +103,7 @@ public class PublicActionController {
         String repo = HtmlUtils.htmlEscape(sub.getRepository().getFullName());
         subscriptionRepository.delete(sub);
         return ResponseEntity.ok(renderHtml("Unsubscribed",
-                "Removed <strong>" + repo + "</strong> from your RepoWatch.",
+                "Removed <strong>" + repo + "</strong> from RepoWatch.",
                 null, null, null));
     }
 
@@ -116,9 +123,9 @@ public class PublicActionController {
             String token,
             String buttonLabel
     ) {
-        String formHtml = "";
+        String footerHtml = "";
         if (formAction != null && token != null && buttonLabel != null) {
-            formHtml = """
+            footerHtml = """
                     <form method="post" action="%s" style="margin-top:20px;">
                       <input type="hidden" name="token" value="%s" />
                       <button type="submit" class="btn">%s</button>
@@ -128,6 +135,12 @@ public class PublicActionController {
                     HtmlUtils.htmlEscape(token),
                     HtmlUtils.htmlEscape(buttonLabel)
             );
+        } else if (!frontendUrl.isBlank()) {
+            footerHtml = """
+                    <p style="margin-top:20px;">
+                      <a href="%s" style="color:var(--accent);text-decoration:none;font-weight:500;">Back to RepoWatch &rarr;</a>
+                    </p>
+                    """.formatted(HtmlUtils.htmlEscape(frontendUrl + "/repos"));
         }
         return """
                 <!doctype html>
@@ -153,13 +166,13 @@ public class PublicActionController {
                 </head>
                 <body>
                   <div class="card">
-                    <div class="label">repowatch · Action</div>
+                    <div class="label">RepoWatch · Action</div>
                     <h1>%s</h1>
                     <p>%s</p>
                     %s
                   </div>
                 </body>
                 </html>
-                """.formatted(HtmlUtils.htmlEscape(title), HtmlUtils.htmlEscape(title), body, formHtml);
+                """.formatted(HtmlUtils.htmlEscape(title), HtmlUtils.htmlEscape(title), body, footerHtml);
     }
 }
