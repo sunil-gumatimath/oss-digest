@@ -156,13 +156,7 @@ public class DigestController {
         }
         var result = resultOpt.get();
 
-        boolean hasTopicFilter = sub.getTopicFilter() != null && !sub.getTopicFilter().isBlank();
-        boolean backedByShared = !hasTopicFilter && repoSummaryRepository
-                .findByRepositoryIdAndPeriodTypeAndPeriodStart(sub.getRepository().getId(), periodType, periodStart)
-                .map(s -> s.getId().equals(result.id()))
-                .orElse(false);
-
-        if (backedByShared) {
+        if (result.backedByShared()) {
             return Optional.of(new DigestEntryResponse(
                     result.id(),
                     result.repoFullName(),
@@ -209,16 +203,33 @@ public class DigestController {
         if (!allHighlights.isEmpty() && filtered.isEmpty()) {
             return null;
         }
+        String summaryMarkdown = filtered.size() == allHighlights.size()
+                ? s.getSummaryMarkdown()
+                : buildFilteredMarkdown(s.getRepository().getFullName(), filtered);
         return new DigestEntryResponse(
                 s.getId(),
                 s.getRepository().getFullName(),
                 s.getPeriodType().name(),
                 s.getPeriodStart(),
                 s.getPeriodEnd(),
-                s.getSummaryMarkdown(),
+                summaryMarkdown,
                 filtered,
                 s.getCreatedAt()
         );
+    }
+
+    private String buildFilteredMarkdown(String repoFullName, List<SummarizationService.HighlightItem> highlights) {
+        StringBuilder sb = new StringBuilder();
+        for (var h : highlights) {
+            String safeTitle = h.title() == null ? "" : h.title()
+                    .replace("[", "\\[")
+                    .replace("]", "\\]");
+            String safeUrl = h.url() == null ? "" : h.url().replace("(", "%28").replace(")", "%29");
+            sb.append("- **[").append(h.eventType()).append("]** ")
+                    .append("[").append(safeTitle).append("](").append(safeUrl).append(")\n");
+        }
+        sb.append("\nView repository on GitHub: https://github.com/").append(repoFullName);
+        return sb.toString();
     }
 
     private List<SummarizationService.HighlightItem> parseHighlights(String json) {

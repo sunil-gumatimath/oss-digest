@@ -144,10 +144,11 @@ public class SummarizationService {
                 return Optional.empty();
             }
             RepoSummary s = sharedOpt.get();
-            List<HighlightItem> filteredHighlights = parseHighlights(s.getHighlightsJson()).stream()
+            List<HighlightItem> allHighlights = parseHighlights(s.getHighlightsJson());
+            List<HighlightItem> filteredHighlights = allHighlights.stream()
                     .filter(h -> isCategoryEnabled(sub, h.eventType()))
                     .toList();
-            if (!filteredHighlights.isEmpty()) {
+            if (!allHighlights.isEmpty() && filteredHighlights.size() == allHighlights.size()) {
                 return Optional.of(new CustomDigestResult(
                         s.getId(),
                         s.getRepository().getFullName(),
@@ -156,7 +157,8 @@ public class SummarizationService {
                         s.getPeriodEnd(),
                         s.getSummaryMarkdown(),
                         filteredHighlights,
-                        s.getCreatedAt()
+                        s.getCreatedAt(),
+                        true
                 ));
             }
         }
@@ -187,7 +189,8 @@ public class SummarizationService {
                     periodEnd,
                     markdown,
                     highlights,
-                    Instant.now()
+                    Instant.now(),
+                    false
             ));
         }
 
@@ -219,7 +222,8 @@ public class SummarizationService {
                         periodEnd,
                         aiText,
                         highlights,
-                        Instant.now()
+                        Instant.now(),
+                        false
                 ));
             }
         }
@@ -241,7 +245,8 @@ public class SummarizationService {
                 periodEnd,
                 markdown,
                 highlights,
-                Instant.now()
+                Instant.now(),
+                false
         ));
     }
 
@@ -494,7 +499,8 @@ public class SummarizationService {
             Instant periodEnd,
             String summaryMarkdown,
             List<HighlightItem> highlights,
-            Instant createdAt
+            Instant createdAt,
+            boolean backedByShared
     ) {
     }
 
